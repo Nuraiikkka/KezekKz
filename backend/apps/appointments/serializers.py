@@ -159,6 +159,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
     price = serializers.SerializerMethodField()
     billed = serializers.SerializerMethodField()
     doctor_delay = serializers.IntegerField(source="doctor.delay_minutes")
+    doctor_photo = serializers.SerializerMethodField()
     for_member = serializers.SerializerMethodField()
     payment = PaymentSerializer(read_only=True, allow_null=True)
     offer = serializers.SerializerMethodField()
@@ -180,6 +181,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
             "price",
             "billed",
             "doctor_delay",
+            "doctor_photo",
             "for_member",
             "needs",
             "payment",
@@ -197,6 +199,12 @@ class AppointmentSerializer(serializers.ModelSerializer):
             "first_name",
             "queue",
         ]
+
+    def get_doctor_photo(self, appointment) -> str:
+        doctor = appointment.doctor
+        if doctor.photo_updated is None:
+            return ""
+        return f"/api/doctors/{doctor.id}/photo/?v={int(doctor.photo_updated.timestamp())}"
 
     def get_for_member(self, appointment) -> dict:
         member = appointment.family_member

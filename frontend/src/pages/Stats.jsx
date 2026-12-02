@@ -3,20 +3,22 @@ import { Link } from 'react-router-dom'
 import api, { getErrorText } from '../api.js'
 import BackLink from '../components/BackLink.jsx'
 import EmptyState from '../components/EmptyState.jsx'
+import DateRange from '../components/DateRange.jsx'
 import { useLang } from '../i18n.jsx'
+import { presetRange, staffHeaders } from '../staffApi.js'
 
 export default function Stats() {
   const { t } = useLang()
-  const [days, setDays] = useState(30)
+  const [range, setRange] = useState(() => presetRange('last30'))
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
     api
-      .get(`/staff/stats/?days=${days}`, { headers: { Authorization: `Token ${localStorage.getItem('staffToken')}` } })
+      .get(`/staff/stats/?date_from=${range.from}&date_to=${range.to}`, staffHeaders())
       .then((response) => setData(response.data))
-      .catch((err) => setError(err.response && err.response.status === 401 ? '401' : getErrorText(err)))
-  }, [days])
+      .catch((err) => setError(err.response && [401, 403].includes(err.response.status) ? '401' : getErrorText(err)))
+  }, [range])
 
   if (error === '401') {
     return <EmptyState title={t('nf.staff')} text={t('nf.stafftext')} to="/staff" action={t('nf.stafflogin')} />
@@ -45,17 +47,8 @@ export default function Stats() {
         </Link>
       </div>
 
-      <div className="mt-3 flex items-center gap-2 text-sm">
-        <span className="text-slate-500">{t('st.days')}:</span>
-        {[7, 30, 90].map((value) => (
-          <button
-            key={value}
-            onClick={() => setDays(value)}
-            className={`rounded-full px-3 py-1 ${days === value ? 'bg-brand-600 text-white' : 'bg-slate-100'}`}
-          >
-            {value}
-          </button>
-        ))}
+      <div className="mt-3">
+        <DateRange value={range} onChange={setRange} />
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">

@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom'
 import api, { getErrorText } from '../api.js'
 import { StatusBadge } from '../components/Badge.jsx'
 import { useLang } from '../i18n.jsx'
+import { addDays, clearStaffSession, saveStaffSession, staffHeaders } from '../staffApi.js'
 
 const URGENCY = ['routine', 'priority', 'urgent']
 
 const STATUS_BUTTONS = ['checked_in', 'in_progress', 'completed', 'no_show']
 
 function authHeader() {
-  return { headers: { Authorization: `Token ${localStorage.getItem('staffToken')}` } }
+  return staffHeaders()
 }
 
 function BillForm({ item, onSet }) {
@@ -47,7 +48,7 @@ function Login({ onLogin }) {
     api
       .post('/auth/token/', { username, password })
       .then((response) => {
-        localStorage.setItem('staffToken', response.data.token)
+        saveStaffSession(response.data)
         window.dispatchEvent(new Event('staff-auth'))
         onLogin()
       })
@@ -99,18 +100,20 @@ function Dashboard({ onLogout }) {
   const [queue, setQueue] = useState([])
   const [delay, setDelay] = useState(0)
   const [pending, setPending] = useState([])
+  const [multiClinic, setMultiClinic] = useState(false)
   const [date, setDate] = useState(() => new Date().toLocaleDateString('sv-SE'))
   const [error, setError] = useState('')
 
   useEffect(() => {
-    api.get('/clinics/').then((response) => {
-      api.get(`/clinics/${response.data[0].slug}/doctors/`).then((result) => {
-        setDoctors(result.data)
-        if (result.data.length > 0) {
-          setDoctorId(String(result.data[0].id))
-          setDelay(result.data[0].delay_minutes)
-        }
-      })
+    api.get('/clinics/').then(async (response) => {
+      const lists = await Promise.all(response.data.map((clinic) => api.get(`/clinics/${clinic.slug}/doctors/`).then((r) => r.data.map((d) => ({ ...d, clinic: clinic.name })))))
+      const all = lists.flat()
+      setDoctors(all)
+      setMultiClinic(response.data.length > 1)
+      if (all.length > 0) {
+        setDoctorId(String(all[0].id))
+        setDelay(all[0].delay_minutes)
+      }
     })
   }, [])
 
@@ -214,11 +217,36 @@ function Dashboard({ onLogout }) {
         >
           {doctors.map((doctor) => (
             <option key={doctor.id} value={doctor.id}>
-              {doctor.full_name} ({t('sp.' + doctor.specialty, doctor.specialty)})
+              {doctor.full_name} ({t('sp.' + doctor.specialty, doctor.specialty)}){multiClinic ? ` · ${doctor.clinic}` : ''}
             </option>
           ))}
         </select>
-        <input type="date" className="input w-auto" value={date} onChange={(event) => setDate(event.target.value)} />
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => setDate(addDays(date, -1))} aria-label={t('date.prevday')} className="btn-light min-h-11 px-3">
+            ‹
+          </button>
+          <input type="date" aria-label={t('date.today')} className="input w-auto" value={date} onChange={(event) => event.target.value && setDate(event.target.value)} />
+          <button type="button" onClick={() => setDate(addDays(date, 1))} aria-label={t('date.nextday')} className="btn-light min-h-11 px-3">
+            ›
+          </button>
+          {[
+            ['date.yesterday', -1],
+            ['date.today', 0],
+            ['date.tomorrow', 1],
+          ].map(([key, offset]) => {
+            const target = addDays(new Date().toLocaleDateString('sv-SE'), offset)
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setDate(target)}
+                className={`min-h-9 rounded-full px-3 py-1 text-sm ${date === target ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+              >
+                {t(key)}
+              </button>
+            )
+          })}
+        </div>
         <label className="text-sm text-slate-600">
           {t('s.late')}
           <input
@@ -411,7 +439,7 @@ export default function Staff() {
   const [loggedIn, setLoggedIn] = useState(Boolean(localStorage.getItem('staffToken')))
 
   const logout = useCallback(() => {
-    localStorage.removeItem('staffToken')
+    clearStaffSession()
     window.dispatchEvent(new Event('staff-auth'))
     setLoggedIn(false)
   }, [])

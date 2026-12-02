@@ -7,10 +7,14 @@ export default function Board() {
   const { t } = useLang()
   const [rows, setRows] = useState([])
   const [clinic, setClinic] = useState(null)
+  const [clinics, setClinics] = useState([])
   const [filter, setFilter] = useState('all')
 
   useEffect(() => {
-    api.get('/clinics/').then((response) => setClinic(response.data[0]))
+    api.get('/clinics/').then((response) => {
+      setClinics(response.data)
+      setClinic(response.data[0])
+    })
   }, [])
 
   useEffect(() => {
@@ -36,7 +40,25 @@ export default function Board() {
       <BackLink to="/" />
       <div className="mb-4 flex items-end justify-between">
         <h1 className="text-2xl font-semibold">{t('board.title')}</h1>
-        <span className="text-sm text-slate-500">{clinic ? clinic.name : ''}</span>
+        {clinics.length > 1 ? (
+          <select
+            aria-label={t('c.clinics')}
+            className="input w-auto"
+            value={clinic ? clinic.id : ''}
+            onChange={(event) => {
+              setClinic(clinics.find((item) => String(item.id) === event.target.value))
+              setFilter('all')
+            }}
+          >
+            {clinics.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="text-sm text-slate-500">{clinic ? clinic.name : ''}</span>
+        )}
       </div>
 
       <div className="mb-4 flex items-center gap-2">

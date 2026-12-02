@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import api, { getErrorText } from '../api.js'
+import api, { getErrorText, mediaUrl } from '../api.js'
 import { UrgencyBadge } from '../components/Badge.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import { FamilyForm } from '../components/FamilyCard.jsx'
@@ -109,7 +109,6 @@ export default function Booking() {
     if (!days.includes(dayKey(slot.start))) days.push(dayKey(slot.start))
   })
   const currentDay = days.includes(day) ? day : days[0]
-  const chosen = specialties.find((item) => item.code === specialtyCode)
 
   const visibleSlots = filtered.filter((slot) => dayKey(slot.start) === currentDay)
   const hasEarlier = !showAll && slots.length > 0 && filtered.length > 0 && new Date(slots[0].start) < new Date(filtered[0].start)
@@ -199,7 +198,9 @@ export default function Booking() {
           <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50 p-3">
             <div className="text-xs font-medium uppercase tracking-wide text-brand-700">{t('fast.title')}</div>
             <div className="mt-1 flex items-center justify-between gap-3">
-              <div className="text-sm">
+              <div className="flex items-center gap-3 text-sm">
+                {fast.photo_url && <img src={mediaUrl(fast.photo_url)} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" />}
+                <div>
                 <div className="font-medium">
                   {fast.doctor} · {t('t.room')} {fast.room}
                 </div>
@@ -208,6 +209,7 @@ export default function Booking() {
                   {t('fast.in')} {fast.ready_in_minutes} {t('t.min')})
                 </div>
                 {fast.real_data && <div className="text-xs text-slate-500">{t('fast.real')}</div>}
+                </div>
               </div>
               <button
                 type="button"

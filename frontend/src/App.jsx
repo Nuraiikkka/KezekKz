@@ -13,6 +13,9 @@ import Questions from './pages/Questions.jsx'
 import Staff from './pages/Staff.jsx'
 import StaffPatient from './pages/StaffPatient.jsx'
 import StaffPatients from './pages/StaffPatients.jsx'
+import StaffAccounts from './pages/StaffAccounts.jsx'
+import StaffClinic from './pages/StaffClinic.jsx'
+import StaffVisits from './pages/StaffVisits.jsx'
 import Stats from './pages/Stats.jsx'
 import Track from './pages/Track.jsx'
 
@@ -39,7 +42,7 @@ export default function App() {
   return (
     <div className="min-h-screen">
       {staffArea ? <StaffHeader /> : <Header />}
-      <main className="mx-auto max-w-3xl px-4 py-6">
+      <main className={`mx-auto px-4 py-6 ${staffArea ? "max-w-5xl" : "max-w-3xl"}`}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/clinics/:slug/questions" element={<Questions />} />
@@ -48,6 +51,9 @@ export default function App() {
           <Route path="/my" element={<MyVisits />} />
           <Route path="/staff" element={<Staff />} />
           <Route path="/staff/stats" element={<Stats />} />
+          <Route path="/staff/visits" element={<StaffVisits />} />
+          <Route path="/staff/clinic" element={<StaffClinic />} />
+          <Route path="/staff/accounts" element={<StaffAccounts />} />
           <Route path="/staff/patients" element={<StaffPatients />} />
           <Route path="/staff/patients/:id" element={<StaffPatient />} />
           <Route path="/board" element={<Board />} />

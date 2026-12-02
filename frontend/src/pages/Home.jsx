@@ -45,7 +45,7 @@ export default function Home() {
       <section className="rounded-3xl bg-gradient-to-br from-brand-700 to-brand-500 p-7 text-white shadow-lg">
         <h1 className="text-3xl font-bold leading-tight">{t('home.title')}</h1>
         <p className="mt-3 max-w-xl text-brand-50">{t('home.text')}</p>
-        {clinics[0] && (
+        {clinics[0] && clinics.length === 1 && (
           <Link
             to={`/clinics/${clinics[0].slug}/questions`}
             className="mt-5 inline-flex min-h-12 items-center justify-center rounded-xl bg-white px-6 py-3 text-lg font-semibold text-brand-700 shadow transition hover:bg-brand-50"
@@ -53,12 +53,20 @@ export default function Home() {
             {t('home.book')}
           </Link>
         )}
+        {clinics.length > 1 && (
+          <a
+            href="#clinics"
+            className="mt-5 inline-flex min-h-12 items-center justify-center rounded-xl bg-white px-6 py-3 text-lg font-semibold text-brand-700 shadow transition hover:bg-brand-50"
+          >
+            {t('home.book')}
+          </a>
+        )}
       </section>
 
       {error && <p className="mt-4 text-red-600">{error}</p>}
 
       {clinics.map((clinic) => (
-        <div key={clinic.id} className="card mt-5">
+        <div key={clinic.id} id={clinic.id === clinics[0].id ? "clinics" : undefined} className="card mt-5">
           <div className="flex items-center justify-between gap-3">
             <div>
               <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{t('home.about')}</div>

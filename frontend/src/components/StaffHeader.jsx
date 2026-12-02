@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
+import api from '../api.js'
 import { useLang } from '../i18n.jsx'
+import { clearStaffSession, getStaffRole, staffHeaders } from '../staffApi.js'
 
 const LANGS = ['ru', 'kk', 'en']
 
@@ -16,14 +18,27 @@ export default function StaffHeader() {
   const { lang, setLang, t } = useLang()
   const navigate = useNavigate()
   const [loggedIn, setLoggedIn] = useState(hasToken)
+  const [role, setRole] = useState(getStaffRole)
 
   useEffect(() => {
     function refresh() {
       setLoggedIn(hasToken())
+      setRole(getStaffRole())
     }
     window.addEventListener('staff-auth', refresh)
     return () => window.removeEventListener('staff-auth', refresh)
   }, [])
+
+  useEffect(() => {
+    if (!loggedIn) return
+    api
+      .get('/staff/me/', staffHeaders())
+      .then((response) => {
+        localStorage.setItem('staffRole', response.data.role)
+        setRole(response.data.role)
+      })
+      .catch(() => {})
+  }, [loggedIn])
 
   function linkClass({ isActive }) {
     return `whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm ${
@@ -33,7 +48,7 @@ export default function StaffHeader() {
 
   function logout() {
     try {
-      localStorage.removeItem('staffToken')
+      clearStaffSession()
     } catch {
       setLoggedIn(false)
     }
@@ -45,11 +60,13 @@ export default function StaffHeader() {
 
   return (
     <header className="sticky top-0 z-10 bg-brand-900 text-white print:hidden">
-      <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 px-4 py-3">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3">
         <Link to="/staff" className="flex items-center gap-2 text-lg font-semibold">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-brand-700">K</span>
           KezekKz
-          <span className="rounded-md bg-white/15 px-2 py-0.5 text-xs font-medium uppercase tracking-wide">{t('nav.badge')}</span>
+          <span className="rounded-md bg-white/15 px-2 py-0.5 text-xs font-medium uppercase tracking-wide">
+            {loggedIn ? t('role.' + role) : t('nav.badge')}
+          </span>
         </Link>
         <nav className="flex flex-wrap items-center gap-1">
           {loggedIn && (
@@ -57,12 +74,25 @@ export default function StaffHeader() {
               <NavLink to="/staff" end className={linkClass}>
                 {t('nav.queue')}
               </NavLink>
+              <NavLink to="/staff/visits" className={linkClass}>
+                {t('nav.journal')}
+              </NavLink>
               <NavLink to="/staff/patients" className={linkClass}>
                 {t('s.patients')}
               </NavLink>
-              <NavLink to="/staff/stats" className={linkClass}>
-                {t('s.stats')}
-              </NavLink>
+              {role === 'admin' && (
+                <>
+                  <NavLink to="/staff/clinic" className={linkClass}>
+                    {t('nav.clinic')}
+                  </NavLink>
+                  <NavLink to="/staff/accounts" className={linkClass}>
+                    {t('nav.accounts')}
+                  </NavLink>
+                  <NavLink to="/staff/stats" className={linkClass}>
+                    {t('s.stats')}
+                  </NavLink>
+                </>
+              )}
               <NavLink to="/board" className={linkClass}>
                 {t('nav.board')}
               </NavLink>

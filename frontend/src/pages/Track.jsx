@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import api, { getErrorText } from '../api.js'
+import { useParams } from 'react-router-dom'
+import api, { getErrorText, mediaUrl } from '../api.js'
 import { StatusBadge, UrgencyBadge } from '../components/Badge.jsx'
 import BackLink from '../components/BackLink.jsx'
 import LeaveTime from '../components/LeaveTime.jsx'
@@ -203,9 +203,12 @@ export default function Track() {
         <p>
           <span className="text-slate-500">{t('t.clinic')}:</span> {appointment.clinic}
         </p>
-        <p>
-          <span className="text-slate-500">{t('t.doctor')}:</span> {appointment.doctor} (
-          {t('sp.' + appointment.specialty, appointment.specialty)})
+        <p className="flex items-center gap-2">
+          {appointment.doctor_photo && <img src={mediaUrl(appointment.doctor_photo)} alt="" className="h-10 w-10 rounded-full object-cover" />}
+          <span>
+            <span className="text-slate-500">{t('t.doctor')}:</span> {appointment.doctor} (
+            {t('sp.' + appointment.specialty, appointment.specialty)})
+          </span>
         </p>
         <p>
           <span className="text-slate-500">{t('t.room')}:</span> {appointment.room}

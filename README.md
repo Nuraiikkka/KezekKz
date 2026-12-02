@@ -23,6 +23,9 @@ Smart patient queue and wait-time app for clinics in Kazakhstan. A patient answe
 - Patient cards with visit history, notes and test results
 - Cash payments and revenue
 - Analytics: no-shows, ratings, load by hour, visit time per doctor
+- Clinic management (`/staff/clinic`, administrator): clinics, specialties, doctors with working days, breaks, vacations and photos; free slots are created automatically
+- Roles: administrator (clinic, doctors, staff accounts, analytics) and registrar (queue, patients, payments)
+- Visit log (`/staff/visits`): date range with quick buttons, filters, pages and totals at the end
 - Waiting room board (`/board`) and QR poster (`/qr`)
 
 ## Tech stack

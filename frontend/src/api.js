@@ -22,4 +22,10 @@ export function getErrorText(error) {
   return 'Something went wrong.'
 }
 
+export function mediaUrl(path) {
+  if (!path) return ''
+  const base = import.meta.env.VITE_API_URL ? new URL(import.meta.env.VITE_API_URL).origin : 'http://localhost:8000'
+  return `${base}${path}`
+}
+
 export default api
