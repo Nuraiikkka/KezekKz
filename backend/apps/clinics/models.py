@@ -55,6 +55,19 @@ class Doctor(models.Model):
         return [int(x) for x in self.work_days.split(",") if x.strip().isdigit()]
 
 
+class DoctorDay(models.Model):
+    doctor = models.ForeignKey(Doctor, on_delete=models.CASCADE, related_name="days")
+    weekday = models.IntegerField()
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    break_start = models.TimeField(null=True, blank=True)
+    break_end = models.TimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["weekday"]
+        constraints = [models.UniqueConstraint(fields=["doctor", "weekday"], name="one_schedule_per_weekday")]
+
+
 class DoctorTimeOff(models.Model):
     doctor = models.ForeignKey(Doctor, on_delete=models.CASCADE, related_name="time_off")
     date_from = models.DateField()

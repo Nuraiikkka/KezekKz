@@ -333,3 +333,78 @@ class SeedTests(ManagementBase):
         call_command("seed_demo")
         user = User.objects.get(username="reception")
         self.assertEqual(user.staff_profile.role, "admin")
+
+
+class PerDayScheduleTests(ManagementBase):
+    def make(self, schedule, **extra):
+        return self.client.post(
+            "/api/staff/manage/doctors/",
+            {"clinic": self.clinic.id, "specialty": self.specialty.id, "full_name": "Per Day Doctor", "room": "7", "schedule": schedule, **extra},
+            format="json",
+        )
+
+    def setUp(self):
+        super().setUp()
+        self.login(self.admin)
+
+    def test_each_weekday_has_its_own_hours(self):
+        schedule = [
+            {"weekday": 0, "start_time": "08:00", "end_time": "10:00", "break_start": None, "break_end": None},
+            {"weekday": 1, "start_time": "14:00", "end_time": "17:00", "break_start": "15:00", "break_end": "15:30"},
+        ]
+        result = self.make(schedule)
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual([d["weekday"] for d in result.data["schedule"]], [0, 1])
+        doctor = Doctor.objects.get(id=result.data["id"])
+        mondays = {timezone.localtime(s.start).time() for s in doctor.slots.all() if timezone.localtime(s.start).weekday() == 0}
+        tuesdays = {timezone.localtime(s.start).time() for s in doctor.slots.all() if timezone.localtime(s.start).weekday() == 1}
+        self.assertTrue(mondays <= {time(8, 0), time(8, 30), time(9, 0), time(9, 30)})
+        self.assertTrue(tuesdays <= {time(14, 0), time(14, 30), time(15, 30), time(16, 0), time(16, 30)})
+        self.assertNotIn(time(15, 0), tuesdays)
+        days = {timezone.localtime(s.start).weekday() for s in doctor.slots.all()}
+        self.assertEqual(days, {0, 1})
+
+    def test_changing_one_day_rebuilds_the_slots(self):
+        base = [{"weekday": d, "start_time": "09:00", "end_time": "12:00", "break_start": None, "break_end": None} for d in range(7)]
+        doctor_id = self.make(base).data["id"]
+        changed = [dict(x) for x in base]
+        changed[2] = {"weekday": 2, "start_time": "15:00", "end_time": "16:00", "break_start": None, "break_end": None}
+        self.client.patch(f"/api/staff/manage/doctors/{doctor_id}/", {"schedule": changed}, format="json")
+        doctor = Doctor.objects.get(id=doctor_id)
+        wednesdays = {timezone.localtime(s.start).time() for s in doctor.slots.filter(start__gt=timezone.now()) if timezone.localtime(s.start).weekday() == 2}
+        self.assertTrue(wednesdays <= {time(15, 0), time(15, 30)})
+
+    def test_wrong_days_are_rejected(self):
+        ok = {"weekday": 0, "start_time": "09:00", "end_time": "12:00", "break_start": None, "break_end": None}
+        self.assertEqual(self.make([]).status_code, 400)
+        self.assertEqual(self.make([ok, ok]).status_code, 400)
+        self.assertEqual(self.make([{**ok, "end_time": "08:00"}]).status_code, 400)
+        self.assertEqual(self.make([{**ok, "break_start": "11:00", "break_end": "13:00"}]).status_code, 400)
+        self.assertEqual(self.make([{**ok, "weekday": 9}]).status_code, 400)
+        self.assertEqual(self.make([{**ok, "break_start": "10:00", "break_end": None}]).status_code, 400)
+
+    def test_old_style_fields_still_work_and_return_a_schedule(self):
+        result = self.new_doctor(work_start="10:00", work_end="12:00", work_days=[1, 3])
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual([d["weekday"] for d in result.data["schedule"]], [1, 3])
+        self.assertEqual(result.data["schedule"][0]["start_time"], "10:00")
+
+    def test_seed_makes_different_hours_for_different_doctors(self):
+        Clinic.objects.all().delete()
+        call_command("seed_demo")
+        aigerim = Doctor.objects.get(full_name="Айгерим Нурлановна")
+        bakhyt = Doctor.objects.get(full_name="Бахыт Исмаилов")
+        self.assertNotEqual(
+            {(d.weekday, d.start_time) for d in aigerim.days.all()}, {(d.weekday, d.start_time) for d in bakhyt.days.all()}
+        )
+        yerlan = Doctor.objects.get(full_name="Ерлан Беков")
+        starts = {d.start_time for d in yerlan.days.all()}
+        self.assertEqual(starts, {time(14, 0), time(9, 0)})
+
+    def test_slots_follow_the_per_day_schedule_after_the_daily_refresh(self):
+        doctor = Doctor.objects.get(id=self.make([{"weekday": 3, "start_time": "09:00", "end_time": "10:00", "break_start": None, "break_end": None}]).data["id"])
+        doctor.slots.all().delete()
+        from .schedule import ensure_slots
+
+        ensure_slots(doctor)
+        self.assertEqual({timezone.localtime(s.start).weekday() for s in doctor.slots.all()}, {3})

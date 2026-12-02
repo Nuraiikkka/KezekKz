@@ -13,9 +13,9 @@ def _minutes(t):
     return t.hour * 60 + t.minute
 
 
-def _blocked(doctor, day, start_min, end_min, time_off):
-    if doctor.break_start and doctor.break_end:
-        if start_min < _minutes(doctor.break_end) and end_min > _minutes(doctor.break_start):
+def _blocked(break_start, break_end, day, start_min, end_min, time_off):
+    if break_start and break_end:
+        if start_min < _minutes(break_end) and end_min > _minutes(break_start):
             return True
     for off in time_off:
         if off.date_from <= day <= off.date_to:
@@ -26,6 +26,14 @@ def _blocked(doctor, day, start_min, end_min, time_off):
     return False
 
 
+def day_rules(doctor):
+    """Working hours by weekday: {weekday: (start, end, break_start, break_end)}."""
+    rules = {d.weekday: (d.start_time, d.end_time, d.break_start, d.break_end) for d in doctor.days.all()}
+    if rules:
+        return rules
+    return {day: (doctor.work_start, doctor.work_end, doctor.break_start, doctor.break_end) for day in doctor.work_day_numbers()}
+
+
 def ensure_slots(doctor, days=SLOT_DAYS):
     if not doctor.is_active or not doctor.specialty.is_active or not doctor.clinic.is_active:
         return 0
@@ -34,20 +42,21 @@ def ensure_slots(doctor, days=SLOT_DAYS):
         return 0
     today = timezone.localdate()
     now = timezone.now()
-    work_days = doctor.work_day_numbers()
+    rules = day_rules(doctor)
     time_off = list(doctor.time_off.filter(date_to__gte=today))
     known = set(doctor.slots.filter(start__gte=now - timedelta(days=1)).values_list("start", flat=True))
-    start_min = _minutes(doctor.work_start)
-    end_min = _minutes(doctor.work_end)
     new_slots = []
     for offset in range(days):
         day = today + timedelta(days=offset)
-        if day.weekday() not in work_days:
+        rule = rules.get(day.weekday())
+        if rule is None:
             continue
-        cursor = start_min
+        start_t, end_t, b_start, b_end = rule
+        cursor = _minutes(start_t)
+        end_min = _minutes(end_t)
         while cursor + step <= end_min:
             slot_end = cursor + step
-            if not _blocked(doctor, day, cursor, slot_end, time_off):
+            if not _blocked(b_start, b_end, day, cursor, slot_end, time_off):
                 start = timezone.make_aware(datetime.combine(day, datetime.min.time()) + timedelta(minutes=cursor))
                 if start > now and start not in known:
                     new_slots.append(TimeSlot(doctor=doctor, start=start, end=start + timedelta(minutes=step)))

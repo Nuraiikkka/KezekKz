@@ -9,6 +9,40 @@ function hhmm(value, fallback) {
   return value ? value.slice(0, 5) : fallback
 }
 
+function blankDay(weekday, from) {
+  return {
+    on: false,
+    start: from ? from.start : '09:00',
+    end: from ? from.end : '18:00',
+    has_break: from ? from.has_break : true,
+    break_start: from ? from.break_start : '13:00',
+    break_end: from ? from.break_end : '14:00',
+    weekday,
+  }
+}
+
+function buildDays(doctor) {
+  const list = [0, 1, 2, 3, 4, 5, 6].map((weekday) => blankDay(weekday))
+  if (!doctor) {
+    list.slice(0, 6).forEach((day) => {
+      day.on = true
+    })
+    return list
+  }
+  doctor.schedule.forEach((item) => {
+    list[item.weekday] = {
+      weekday: item.weekday,
+      on: true,
+      start: hhmm(item.start_time, '09:00'),
+      end: hhmm(item.end_time, '18:00'),
+      has_break: Boolean(item.break_start),
+      break_start: hhmm(item.break_start, '13:00'),
+      break_end: hhmm(item.break_end, '14:00'),
+    }
+  })
+  return list
+}
+
 export default function DoctorEditor({ doctor, clinicId, specialties, onSaved, onCancel }) {
   const { t } = useLang()
   const isNew = !doctor
@@ -16,37 +50,41 @@ export default function DoctorEditor({ doctor, clinicId, specialties, onSaved, o
     full_name: doctor ? doctor.full_name : '',
     specialty: doctor ? String(doctor.specialty) : specialties[0] ? String(specialties[0].id) : '',
     room: doctor ? doctor.room : '',
-    work_start: hhmm(doctor && doctor.work_start, '09:00'),
-    work_end: hhmm(doctor && doctor.work_end, '18:00'),
-    has_break: doctor ? Boolean(doctor.break_start) : true,
-    break_start: hhmm(doctor && doctor.break_start, '13:00'),
-    break_end: hhmm(doctor && doctor.break_end, '14:00'),
-    work_days: doctor ? doctor.work_days : [0, 1, 2, 3, 4, 5],
   })
+  const [days, setDays] = useState(() => buildDays(doctor))
   const [current, setCurrent] = useState(doctor)
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
 
-  function toggleDay(day) {
-    const days = form.work_days.includes(day) ? form.work_days.filter((d) => d !== day) : [...form.work_days, day]
-    setForm({ ...form, work_days: days })
+  function patchDay(weekday, change) {
+    setDays(days.map((day) => (day.weekday === weekday ? { ...day, ...change } : day)))
+  }
+
+  function copyFirstToAll() {
+    const source = days.find((day) => day.on)
+    if (!source) return
+    setDays(days.map((day) => (day.on ? { ...source, weekday: day.weekday, on: true } : day)))
+  }
+
+  function weekdaysPreset(count) {
+    const source = days.find((day) => day.on) || days[0]
+    setDays(days.map((day) => (day.weekday < count ? { ...source, weekday: day.weekday, on: true } : { ...day, on: false })))
   }
 
   function save(event) {
     event.preventDefault()
     setError('')
     setInfo('')
-    const body = {
-      clinic: clinicId,
-      specialty: Number(form.specialty),
-      full_name: form.full_name.trim(),
-      room: form.room.trim(),
-      work_start: form.work_start,
-      work_end: form.work_end,
-      break_start: form.has_break ? form.break_start : null,
-      break_end: form.has_break ? form.break_end : null,
-      work_days: [...form.work_days].sort(),
-    }
+    const schedule = days
+      .filter((day) => day.on)
+      .map((day) => ({
+        weekday: day.weekday,
+        start_time: day.start,
+        end_time: day.end,
+        break_start: day.has_break ? day.break_start : null,
+        break_end: day.has_break ? day.break_end : null,
+      }))
+    const body = { clinic: clinicId, specialty: Number(form.specialty), full_name: form.full_name.trim(), room: form.room.trim(), schedule }
     const request = isNew
       ? api.post('/staff/manage/doctors/', body, staffHeaders())
       : api.patch(`/staff/manage/doctors/${doctor.id}/`, body, staffHeaders())
@@ -94,40 +132,54 @@ export default function DoctorEditor({ doctor, clinicId, specialties, onSaved, o
           <input className="input mt-1" value={form.room} maxLength={20} onChange={(e) => setForm({ ...form, room: e.target.value })} />
         </label>
         <fieldset className="sm:col-span-2">
-          <legend className="text-sm text-slate-600">{t('c.days')}</legend>
-          <div className="mt-1 flex flex-wrap gap-2">
-            {[0, 1, 2, 3, 4, 5, 6].map((day) => (
-              <label key={day} className={`flex min-h-10 min-w-12 cursor-pointer items-center justify-center rounded-xl border px-3 text-sm ${form.work_days.includes(day) ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 bg-white'}`}>
-                <input type="checkbox" className="sr-only" checked={form.work_days.includes(day)} onChange={() => toggleDay(day)} />
-                {t('wd.' + day)}
-              </label>
+          <legend className="text-sm font-medium text-slate-700">{t('c.schedule')}</legend>
+          <div className="mt-2 flex flex-wrap gap-2 text-sm">
+            <button type="button" onClick={() => weekdaysPreset(5)} className="rounded-full bg-slate-100 px-3 py-1 hover:bg-slate-200">
+              {t('c.presetweek')}
+            </button>
+            <button type="button" onClick={() => weekdaysPreset(6)} className="rounded-full bg-slate-100 px-3 py-1 hover:bg-slate-200">
+              {t('c.presetsix')}
+            </button>
+            <button type="button" onClick={copyFirstToAll} className="rounded-full bg-slate-100 px-3 py-1 hover:bg-slate-200">
+              {t('c.copyfirst')}
+            </button>
+          </div>
+          <div className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200">
+            {days.map((day) => (
+              <div key={day.weekday} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 ${day.on ? '' : 'bg-slate-50'}`}>
+                <label className="flex w-20 cursor-pointer items-center gap-2 font-medium">
+                  <input type="checkbox" className="accent-emerald-700" checked={day.on} onChange={(e) => patchDay(day.weekday, { on: e.target.checked })} />
+                  {t('wd.' + day.weekday)}
+                </label>
+                {day.on ? (
+                  <>
+                    <div className="flex items-center gap-1">
+                      <input type="time" aria-label={`${t('wd.' + day.weekday)} ${t('c.from')}`} className="input w-28 py-1" value={day.start} onChange={(e) => patchDay(day.weekday, { start: e.target.value })} />
+                      <span>–</span>
+                      <input type="time" aria-label={`${t('wd.' + day.weekday)} ${t('c.to')}`} className="input w-28 py-1" value={day.end} onChange={(e) => patchDay(day.weekday, { end: e.target.value })} />
+                    </div>
+                    <label className="flex items-center gap-1 text-sm text-slate-600">
+                      <input type="checkbox" className="accent-emerald-700" checked={day.has_break} onChange={(e) => patchDay(day.weekday, { has_break: e.target.checked })} />
+                      {t('c.break')}
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <input type="time" disabled={!day.has_break} aria-label={`${t('wd.' + day.weekday)} ${t('c.break')} ${t('c.from')}`} className="input w-28 py-1 disabled:opacity-40" value={day.break_start} onChange={(e) => patchDay(day.weekday, { break_start: e.target.value })} />
+                      <span>–</span>
+                      <input type="time" disabled={!day.has_break} aria-label={`${t('wd.' + day.weekday)} ${t('c.break')} ${t('c.to')}`} className="input w-28 py-1 disabled:opacity-40" value={day.break_end} onChange={(e) => patchDay(day.weekday, { break_end: e.target.value })} />
+                    </div>
+                  </>
+                ) : (
+                  <span className="text-sm text-slate-400">{t('c.dayoff')}</span>
+                )}
+              </div>
             ))}
           </div>
         </fieldset>
-        <div>
-          <div className="text-sm text-slate-600">{t('c.worktime')}</div>
-          <div className="mt-1 flex items-center gap-2">
-            <input type="time" aria-label={t('c.from')} className="input" value={form.work_start} onChange={(e) => setForm({ ...form, work_start: e.target.value })} />
-            <span>–</span>
-            <input type="time" aria-label={t('c.to')} className="input" value={form.work_end} onChange={(e) => setForm({ ...form, work_end: e.target.value })} />
-          </div>
-        </div>
-        <div>
-          <label className="flex items-center gap-2 text-sm text-slate-600">
-            <input type="checkbox" className="accent-emerald-700" checked={form.has_break} onChange={(e) => setForm({ ...form, has_break: e.target.checked })} />
-            {t('c.break')}
-          </label>
-          <div className="mt-1 flex items-center gap-2">
-            <input type="time" aria-label={t('c.break') + ' ' + t('c.from')} disabled={!form.has_break} className="input disabled:opacity-40" value={form.break_start} onChange={(e) => setForm({ ...form, break_start: e.target.value })} />
-            <span>–</span>
-            <input type="time" aria-label={t('c.break') + ' ' + t('c.to')} disabled={!form.has_break} className="input disabled:opacity-40" value={form.break_end} onChange={(e) => setForm({ ...form, break_end: e.target.value })} />
-          </div>
-        </div>
         <p className="text-xs text-slate-500 sm:col-span-2">{t('c.slotsinfo')}</p>
         {error && <p className="text-sm text-red-600 sm:col-span-2">{error}</p>}
         {info && <p className="text-sm text-brand-700 sm:col-span-2">{info}</p>}
         <div className="flex flex-wrap gap-2 sm:col-span-2">
-          <button disabled={form.full_name.trim().length < 2 || !form.specialty || form.work_days.length === 0} className="btn">
+          <button disabled={form.full_name.trim().length < 2 || !form.specialty || !days.some((day) => day.on)} className="btn">
             {t('c.save')}
           </button>
           {current && (

@@ -6,6 +6,19 @@ import EmptyState from '../components/EmptyState.jsx'
 import { useLang } from '../i18n.jsx'
 import { getStaffRole, staffHeaders } from '../staffApi.js'
 
+function summary(doctor, t) {
+  const groups = []
+  doctor.schedule.forEach((day) => {
+    const key = `${day.start_time}-${day.end_time}`
+    const last = groups[groups.length - 1]
+    if (last && last.key === key && last.days[last.days.length - 1] === day.weekday - 1) last.days.push(day.weekday)
+    else groups.push({ key, days: [day.weekday], text: `${day.start_time}–${day.end_time}` })
+  })
+  return groups
+    .map((g) => `${g.days.length > 1 ? `${t('wd.' + g.days[0])}–${t('wd.' + g.days[g.days.length - 1])}` : t('wd.' + g.days[0])} ${g.text}`)
+    .join(' · ')
+}
+
 function ClinicForm({ clinic, onSaved, onCancel }) {
   const { t } = useLang()
   const [form, setForm] = useState({
@@ -377,8 +390,9 @@ export default function StaffClinic() {
                       <div>
                         <div className="font-medium">{doctor.full_name}</div>
                         <div className="text-sm text-slate-500">
-                          {t('sp.' + doctor.specialty_name, doctor.specialty_name)} · {t('t.room')} {doctor.room || '—'} · {doctor.work_start.slice(0, 5)}–{doctor.work_end.slice(0, 5)} ·{' '}
-                          {doctor.work_days.map((d) => t('wd.' + d)).join(', ')}
+                          {t('sp.' + doctor.specialty_name, doctor.specialty_name)} · {t('t.room')} {doctor.room || '—'}
+                          <br />
+                          {summary(doctor, t)}
                         </div>
                         <div className={`text-xs ${doctor.is_active ? 'text-brand-700' : 'text-slate-500'}`}>{doctor.is_active ? t('c.on') : t('c.off')}</div>
                       </div>

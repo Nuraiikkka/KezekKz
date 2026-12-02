@@ -15,9 +15,9 @@ from rest_framework.views import APIView
 
 from apps.appointments.models import Appointment
 
-from .models import STAFF_ROLES, Clinic, Doctor, DoctorTimeOff, Specialty, StaffProfile
+from .models import STAFF_ROLES, Clinic, Doctor, DoctorDay, DoctorTimeOff, Specialty, StaffProfile
 from .permissions import IsClinicAdmin, IsStaff, role_of
-from .schedule import apply_time_off, drop_free_future_slots, ensure_slots
+from .schedule import apply_time_off, day_rules, drop_free_future_slots, ensure_slots
 from .templates import SPECIALTY_TEMPLATES
 
 TRANSLIT = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюя", ["a","b","v","g","d","e","e","zh","z","i","y","k","l","m","n","o","p","r","s","t","u","f","kh","ts","ch","sh","shch","","y","","e","yu","ya"]))
@@ -80,8 +80,36 @@ class SpecialtyStaffSerializer(serializers.ModelSerializer):
         return data
 
 
+class ScheduleDaySerializer(serializers.Serializer):
+    weekday = serializers.IntegerField(min_value=0, max_value=6)
+    start_time = serializers.TimeField()
+    end_time = serializers.TimeField()
+    break_start = serializers.TimeField(required=False, allow_null=True)
+    break_end = serializers.TimeField(required=False, allow_null=True)
+
+    def validate(self, data):
+        start, end = data["start_time"], data["end_time"]
+        if end <= start:
+            raise serializers.ValidationError("The working day must end after it starts.")
+        b_start, b_end = data.get("break_start"), data.get("break_end")
+        if (b_start is None) != (b_end is None):
+            raise serializers.ValidationError("Set both the start and the end of the break.")
+        if b_start and b_end:
+            if b_end <= b_start:
+                raise serializers.ValidationError("The break must end after it starts.")
+            if b_start < start or b_end > end:
+                raise serializers.ValidationError("The break must be inside the working day.")
+        data.setdefault("break_start", None)
+        data.setdefault("break_end", None)
+        return data
+
+
+LEGACY_FIELDS = {"work_start", "work_end", "break_start", "break_end", "work_days"}
+
+
 class DoctorStaffSerializer(serializers.ModelSerializer):
     work_days = serializers.ListField(child=serializers.IntegerField(min_value=0, max_value=6), required=False, write_only=True)
+    schedule = ScheduleDaySerializer(many=True, required=False, write_only=True)
     photo_url = serializers.SerializerMethodField()
     specialty_name = serializers.CharField(source="specialty.name", read_only=True)
 
@@ -89,7 +117,7 @@ class DoctorStaffSerializer(serializers.ModelSerializer):
         model = Doctor
         fields = [
             "id", "clinic", "specialty", "specialty_name", "full_name", "room", "is_active", "delay_minutes",
-            "work_start", "work_end", "break_start", "break_end", "work_days", "photo_url",
+            "work_start", "work_end", "break_start", "break_end", "work_days", "schedule", "photo_url",
         ]
         read_only_fields = ["delay_minutes"]
 
@@ -100,7 +128,18 @@ class DoctorStaffSerializer(serializers.ModelSerializer):
 
     def to_representation(self, doctor):
         data = super().to_representation(doctor)
-        data["work_days"] = doctor.work_day_numbers()
+        rules = day_rules(doctor)
+        data["work_days"] = sorted(rules)
+        data["schedule"] = [
+            {
+                "weekday": day,
+                "start_time": rule[0].strftime("%H:%M"),
+                "end_time": rule[1].strftime("%H:%M"),
+                "break_start": rule[2].strftime("%H:%M") if rule[2] else None,
+                "break_end": rule[3].strftime("%H:%M") if rule[3] else None,
+            }
+            for day, rule in sorted(rules.items())
+        ]
         return data
 
     def validate_full_name(self, value):
@@ -108,29 +147,82 @@ class DoctorStaffSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Enter the doctor's name.")
         return value.strip()
 
+    def legacy_rows(self, data):
+        inst = self.instance
+        days = data.get("work_days")
+        if days is None:
+            days = sorted(day_rules(inst)) if inst else [0, 1, 2, 3, 4, 5]
+        if not days:
+            raise serializers.ValidationError({"work_days": "Choose at least one working day."})
+        base = day_rules(inst).get(min(day_rules(inst))) if inst and day_rules(inst) else (time(9, 0), time(18, 0), time(13, 0), time(14, 0))
+        start = data.get("work_start", base[0])
+        end = data.get("work_end", base[1])
+        b_start = data.get("break_start", base[2])
+        b_end = data.get("break_end", base[3])
+        if "break_start" not in data and b_start and b_end and (b_start < start or b_end > end):
+            b_start = b_end = None
+        rows = []
+        for day in sorted(set(days)):
+            row = ScheduleDaySerializer(
+                data={"weekday": day, "start_time": start, "end_time": end, "break_start": b_start, "break_end": b_end}
+            )
+            if not row.is_valid():
+                key = next(iter(row.errors))
+                raise serializers.ValidationError({"work_end": next(iter(row.errors[key]))})
+            rows.append(row.validated_data)
+        return rows
+
     def validate(self, data):
         specialty = data.get("specialty") or (self.instance.specialty if self.instance else None)
         clinic = data.get("clinic") or (self.instance.clinic if self.instance else None)
         if specialty is not None and clinic is not None and specialty.clinic_id != clinic.id:
             raise serializers.ValidationError({"specialty": "This specialty belongs to another clinic."})
-        start = data.get("work_start", self.instance.work_start if self.instance else time(9, 0))
-        end = data.get("work_end", self.instance.work_end if self.instance else time(18, 0))
-        if start and end and end <= start:
-            raise serializers.ValidationError({"work_end": "The working day must end after it starts."})
-        b_start = data.get("break_start", self.instance.break_start if self.instance else None)
-        b_end = data.get("break_end", self.instance.break_end if self.instance else None)
-        if (b_start is None) != (b_end is None):
-            raise serializers.ValidationError({"break_end": "Set both the start and the end of the break."})
-        if b_start and b_end:
-            if b_end <= b_start:
-                raise serializers.ValidationError({"break_end": "The break must end after it starts."})
-            if start and end and (b_start < start or b_end > end):
-                raise serializers.ValidationError({"break_start": "The break must be inside the working day."})
-        if "work_days" in data:
-            if not data["work_days"]:
-                raise serializers.ValidationError({"work_days": "Choose at least one working day."})
-            data["work_days"] = ",".join(str(x) for x in sorted(set(data["work_days"])))
+
+        rows = None
+        if "schedule" in data:
+            rows = data.pop("schedule")
+            days = [r["weekday"] for r in rows]
+            if not rows:
+                raise serializers.ValidationError({"schedule": "Choose at least one working day."})
+            if len(days) != len(set(days)):
+                raise serializers.ValidationError({"schedule": "Each weekday can be set only once."})
+            for key in LEGACY_FIELDS:
+                data.pop(key, None)
+        elif LEGACY_FIELDS & set(data) or self.instance is None:
+            rows = self.legacy_rows(data)
+            for key in LEGACY_FIELDS:
+                data.pop(key, None)
+        if rows is not None:
+            first = sorted(rows, key=lambda r: r["weekday"])[0]
+            data["work_start"], data["work_end"] = first["start_time"], first["end_time"]
+            data["break_start"], data["break_end"] = first["break_start"], first["break_end"]
+            data["work_days"] = ",".join(str(r["weekday"]) for r in sorted(rows, key=lambda r: r["weekday"]))
+            data["_rows"] = rows
         return data
+
+    def create(self, validated):
+        rows = validated.pop("_rows", None)
+        doctor = super().create(validated)
+        if rows is not None:
+            replace_days(doctor, rows)
+        return doctor
+
+    def update(self, instance, validated):
+        rows = validated.pop("_rows", None)
+        doctor = super().update(instance, validated)
+        if rows is not None:
+            replace_days(doctor, rows)
+        return doctor
+
+
+def replace_days(doctor, rows):
+    doctor.days.all().delete()
+    DoctorDay.objects.bulk_create(
+        [
+            DoctorDay(doctor=doctor, weekday=r["weekday"], start_time=r["start_time"], end_time=r["end_time"], break_start=r["break_start"], break_end=r["break_end"])
+            for r in rows
+        ]
+    )
 
 
 class TimeOffSerializer(serializers.ModelSerializer):
@@ -247,7 +339,7 @@ class SpecialtyDetailManageView(APIView):
         return Response(status=204)
 
 
-SCHEDULE_FIELDS = {"work_start", "work_end", "break_start", "break_end", "work_days"}
+SCHEDULE_FIELDS = {"work_start", "work_end", "break_start", "break_end", "work_days", "schedule"}
 
 
 class DoctorManageView(APIView):

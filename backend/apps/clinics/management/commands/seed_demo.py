@@ -5,7 +5,8 @@ from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from apps.clinics.models import Clinic, Doctor, Specialty, StaffProfile
+from apps.clinics.demo_schedules import DEMO_SCHEDULES, expand
+from apps.clinics.models import Clinic, Doctor, DoctorDay, Specialty, StaffProfile
 from apps.clinics.schedule import ensure_slots
 from apps.clinics.templates import SPECIALTY_TEMPLATES
 
@@ -85,6 +86,25 @@ class Command(BaseCommand):
         for code, full_name, room in DOCTORS:
             specialty = Specialty.objects.get(clinic=clinic, code=code)
             Doctor.objects.filter(clinic=clinic, full_name=OLD_NAMES[full_name]).update(full_name=full_name)
-            Doctor.objects.get_or_create(
+            doctor, created = Doctor.objects.get_or_create(
                 clinic=clinic, full_name=full_name, defaults={"specialty": specialty, "room": room}
             )
+            if created and full_name in DEMO_SCHEDULES:
+                rows = expand(DEMO_SCHEDULES[full_name])
+                first = rows[0]
+                doctor.work_start, doctor.work_end = datetime.strptime(first[1], "%H:%M").time(), datetime.strptime(first[2], "%H:%M").time()
+                doctor.break_start = datetime.strptime(first[3], "%H:%M").time() if first[3] else None
+                doctor.break_end = datetime.strptime(first[4], "%H:%M").time() if first[4] else None
+                doctor.work_days = ",".join(str(r[0]) for r in rows)
+                doctor.save()
+                for day, start, end, b_start, b_end in rows:
+                    DoctorDay.objects.update_or_create(
+                        doctor=doctor,
+                        weekday=day,
+                        defaults={
+                            "start_time": datetime.strptime(start, "%H:%M").time(),
+                            "end_time": datetime.strptime(end, "%H:%M").time(),
+                            "break_start": datetime.strptime(b_start, "%H:%M").time() if b_start else None,
+                            "break_end": datetime.strptime(b_end, "%H:%M").time() if b_end else None,
+                        },
+                    )
