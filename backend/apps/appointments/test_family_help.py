@@ -89,7 +89,7 @@ class FamilyTests(FamilyAndHelpBase):
             "/api/appointments/", self.booking_data(self.slots[1], family_member_id=member_id), format="json", **self.header
         )
         self.staff()
-        queue = self.client.get(f"/api/staff/queue/?doctor={self.doctor.id}").data
+        queue = self.client.get(f"/api/staff/queue/?doctor={self.doctor.id}&date={self.slot_day()}").data
         self.assertTrue(any(item["for_member"] for item in queue))
 
 
@@ -100,7 +100,7 @@ class NeedsTests(FamilyAndHelpBase):
         self.assertEqual(result.status_code, 201)
         self.assertEqual(result.data["needs"], {"wheelchair": True, "interpreter": True, "language": "kk"})
         self.staff()
-        queue = self.client.get(f"/api/staff/queue/?doctor={self.doctor.id}").data
+        queue = self.client.get(f"/api/staff/queue/?doctor={self.doctor.id}&date={self.slot_day()}").data
         self.assertTrue(queue[0]["needs"]["wheelchair"])
 
     def test_no_needs_by_default(self):

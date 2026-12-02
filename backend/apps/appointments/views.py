@@ -29,7 +29,7 @@ from .serializers import (
     StaffPaySerializer,
     StaffUpdateSerializer,
 )
-from .waitlist import accept_offer, expire_offers, free_slot, release_offer
+from .waitlist import accept_offer, close_stale_visits, expire_offers, free_slot, release_offer
 
 
 class AppointmentCreateView(APIView):
@@ -472,6 +472,7 @@ class StaffQueueView(APIView):
     @extend_schema(responses=StaffAppointmentSerializer(many=True))
     def get(self, request):
         doctor = get_object_or_404(Doctor, id=request.query_params.get("doctor"))
+        close_stale_visits()
 
         date = request.query_params.get("date")
         if date:

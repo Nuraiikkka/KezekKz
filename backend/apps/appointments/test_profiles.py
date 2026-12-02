@@ -389,12 +389,12 @@ class FinishedVisitInQueueTests(SmartFeaturesBase):
         self.staff()
         appointment = Appointment.objects.get(token=token)
         self.client.patch(f"/api/staff/appointments/{appointment.id}/", {"status": "completed"}, format="json")
-        queue = self.client.get(f"/api/staff/queue/?doctor={self.doctor.id}").data
+        queue = self.client.get(f"/api/staff/queue/?doctor={self.doctor.id}&date={self.slot_day()}").data
         self.assertEqual([item["status"] for item in queue], ["completed"])
         self.assertFalse(queue[0]["billed"])
 
         self.client.patch(f"/api/staff/appointments/{appointment.id}/", {"status": "completed", "final_price": 9000}, format="json")
-        queue = self.client.get(f"/api/staff/queue/?doctor={self.doctor.id}").data
+        queue = self.client.get(f"/api/staff/queue/?doctor={self.doctor.id}&date={self.slot_day()}").data
         self.assertTrue(queue[0]["billed"])
         self.assertEqual(queue[0]["price"], 9000)
 
@@ -404,3 +404,32 @@ class FinishedVisitInQueueTests(SmartFeaturesBase):
         Appointment.objects.filter(token=first).update(status="completed")
         info = self.client.get(f"/api/appointments/{second}/").data["queue"]
         self.assertEqual(info["people_ahead"], 0)
+
+
+class StaleVisitTests(SmartFeaturesBase):
+    def old_visit(self, status):
+        patient = Patient.objects.create(full_name="Old Visitor", phone="+77010000009")
+        visit = self.make_old(patient, status, days_ago=3)
+        return visit
+
+    def test_old_booked_visit_becomes_no_show(self):
+        visit = self.old_visit("booked")
+        result = self.client.get(f"/api/appointments/{visit.token}/")
+        self.assertEqual(result.data["status"], "no_show")
+
+    def test_old_visit_in_progress_is_closed(self):
+        visit = self.old_visit("in_progress")
+        result = self.client.get(f"/api/appointments/{visit.token}/")
+        self.assertEqual(result.data["status"], "completed")
+
+    def test_todays_visit_is_not_touched(self):
+        token = self.book(self.slots[0]).data["token"]
+        self.assertEqual(self.client.get(f"/api/appointments/{token}/").data["status"], "booked")
+
+    def test_profile_does_not_show_old_visits_as_active(self):
+        visit = self.old_visit("checked_in")
+        patient = visit.patient
+        patient.api_token = "tok123"
+        patient.save()
+        me = self.client.get("/api/patient/me/", HTTP_X_PATIENT_TOKEN="tok123")
+        self.assertEqual(me.data["visits"][0]["status"], "completed")

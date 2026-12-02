@@ -13,6 +13,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from .models import Appointment, MedicalRecord, Patient, TelegramLogin
+from .waitlist import close_stale_visits
 from .serializers import (
     AppointmentSerializer,
     FamilyMemberSerializer,
@@ -40,6 +41,7 @@ def last_visit(patient):
 
 
 def card(patient, staff=False):
+    close_stale_visits()
     visits = patient.appointments.select_related("doctor", "slot").order_by("-slot__start")
     serializer = StaffAppointmentSerializer if staff else AppointmentSerializer
     return {

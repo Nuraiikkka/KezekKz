@@ -52,7 +52,15 @@ def release_offer(appointment):
         free_slot(slot)
 
 
+def close_stale_visits():
+    today = timezone.localdate()
+    stale = Appointment.objects.filter(slot__start__date__lt=today, status__in=["booked", "checked_in", "in_progress"])
+    stale.filter(status="booked").update(status="no_show", wants_earlier=False, offered_slot=None, offered_at=None)
+    stale.filter(status__in=["checked_in", "in_progress"]).update(status="completed")
+
+
 def expire_offers():
+    close_stale_visits()
     limit = timezone.now() - timedelta(minutes=OFFER_MINUTES)
     for appointment in Appointment.objects.filter(offered_slot__isnull=False, offered_at__lt=limit):
         appointment.wants_earlier = False

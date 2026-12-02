@@ -22,6 +22,9 @@ class SmartFeaturesBase(BaseTest):
             patient=patient, doctor=self.doctor, slot=slot, urgency="routine", queue_number=1, status=status, **data
         )
 
+    def slot_day(self):
+        return timezone.localtime(self.slots[0].start).date().isoformat()
+
     def staff(self):
         user = User.objects.create_user("nurse", password="pass", is_staff=True)
         token = Token.objects.create(user=user)
