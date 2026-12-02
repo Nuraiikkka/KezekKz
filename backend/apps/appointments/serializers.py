@@ -80,6 +80,8 @@ class BookingSerializer(serializers.Serializer):
             raise serializers.ValidationError({"slot_id": "This slot is not free anymore."})
         if slot.start < timezone.now():
             raise serializers.ValidationError({"slot_id": "This slot is in the past."})
+        if not slot.doctor.is_active or not slot.doctor.specialty.is_active:
+            raise serializers.ValidationError({"slot_id": "This doctor is not taking visits now."})
 
         code = data.get("specialty_code") or intake.specialty.code
         if slot.doctor.clinic != intake.clinic or slot.doctor.specialty.code != code:

@@ -17,10 +17,16 @@ class SpecialtySerializer(serializers.ModelSerializer):
 
 class DoctorSerializer(serializers.ModelSerializer):
     specialty = serializers.CharField(source="specialty.name")
+    photo_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Doctor
-        fields = ["id", "full_name", "room", "specialty", "delay_minutes"]
+        fields = ["id", "full_name", "room", "specialty", "delay_minutes", "photo_url"]
+
+    def get_photo_url(self, doctor) -> str:
+        if doctor.photo_updated is None:
+            return ""
+        return f"/api/doctors/{doctor.id}/photo/?v={int(doctor.photo_updated.timestamp())}"
 
 
 class DoctorDelaySerializer(serializers.ModelSerializer):

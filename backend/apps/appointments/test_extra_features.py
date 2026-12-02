@@ -168,7 +168,9 @@ class TelegramTests(SmartFeaturesBase):
 
     def test_message_when_turn_is_near(self):
         slot = self.slots[0]
-        slot.start = timezone.now() + timedelta(minutes=5)
+        now = timezone.now()
+        end_of_day = timezone.localtime(now).replace(hour=23, minute=59, second=0, microsecond=0)
+        slot.start = min(now + timedelta(minutes=5), end_of_day)
         slot.end = slot.start + timedelta(minutes=15)
         slot.save()
         token = self.book(slot).data["token"]

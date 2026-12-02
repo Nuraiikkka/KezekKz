@@ -1,0 +1,15 @@
+SPECIALTY_TEMPLATES = [
+    ("general_practitioner", "General practitioner", 15, 8000),
+    ("pediatrician", "Pediatrician", 20, 9000),
+    ("cardiologist", "Cardiologist", 25, 15000),
+    ("dermatologist", "Dermatologist", 20, 12000),
+    ("proctologist", "Proctologist", 20, 12000),
+    ("neurologist", "Neurologist", 25, 13000),
+    ("ent", "ENT specialist", 20, 10000),
+    ("ophthalmologist", "Ophthalmologist", 20, 10000),
+    ("gynecologist", "Gynecologist", 25, 12000),
+    ("urologist", "Urologist", 20, 12000),
+    ("endocrinologist", "Endocrinologist", 25, 13000),
+    ("gastroenterologist", "Gastroenterologist", 25, 13000),
+    ("orthopedist", "Orthopedist", 25, 12000),
+]

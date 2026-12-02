@@ -14,7 +14,7 @@ class QuestionListView(APIView):
     @extend_schema(responses=dict)
     def get(self, request):
         slug = request.query_params.get("clinic")
-        clinic = Clinic.objects.filter(slug=slug).first()
+        clinic = Clinic.objects.filter(slug=slug, is_active=True).first()
         if slug and clinic is None:
             return Response({"detail": "Clinic not found."}, status=404)
         return Response(build_questions(clinic))

@@ -26,7 +26,7 @@ def options(codes):
 def build_questions(clinic=None):
     specialties = [{"value": "not_sure", "label": "Not sure"}]
     if clinic is not None:
-        specialties += [{"value": item.code, "label": item.name} for item in clinic.specialties.all().order_by("id")]
+        specialties += [{"value": item.code, "label": item.name} for item in clinic.specialties.filter(is_active=True).order_by("id")]
 
     return [
         {

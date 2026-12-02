@@ -6,7 +6,7 @@ from django.utils import timezone
 from django.conf import settings
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics
-from rest_framework.permissions import IsAdminUser
+from apps.clinics.permissions import IsClinicAdmin, IsStaff
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -158,11 +158,11 @@ SENSITIVE_SPECIALTIES = ["proctologist", "gynecologist", "urologist"]
 class BoardView(APIView):
     @extend_schema(responses=dict)
     def get(self, request, slug):
-        clinic = get_object_or_404(Clinic, slug=slug)
+        clinic = get_object_or_404(Clinic, slug=slug, is_active=True)
         today = timezone.localdate()
 
         rows = []
-        for doctor in Doctor.objects.filter(clinic=clinic).select_related("specialty"):
+        for doctor in Doctor.objects.filter(clinic=clinic, is_active=True, specialty__is_active=True).select_related("specialty"):
             queue = list(get_queue(doctor, today))
             serving = [item.queue_number for item in queue if item.status == "in_progress"]
             waiting = [item.queue_number for item in queue if item.status != "in_progress"]
@@ -184,7 +184,7 @@ class BoardView(APIView):
 
 
 class StaffStatsView(APIView):
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsClinicAdmin]
 
     @extend_schema(responses=dict)
     def get(self, request):
@@ -311,7 +311,7 @@ class AppointmentPayView(APIView):
 
 
 class StaffPayView(APIView):
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsStaff]
 
     @extend_schema(request=StaffPaySerializer, responses=StaffAppointmentSerializer)
     def post(self, request, pk):
@@ -331,7 +331,7 @@ class StaffPayView(APIView):
 
 
 class StaffMarkPaidView(APIView):
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsStaff]
 
     @extend_schema(request=None, responses=StaffAppointmentSerializer)
     def post(self, request, pk):
@@ -345,7 +345,7 @@ class StaffMarkPaidView(APIView):
 
 
 class StaffPendingPaymentsView(APIView):
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsStaff]
 
     @extend_schema(responses=StaffAppointmentSerializer(many=True))
     def get(self, request):
@@ -357,11 +357,11 @@ class RecommendView(APIView):
     @extend_schema(responses=dict)
     def get(self, request, slug):
         expire_offers()
-        clinic = get_object_or_404(Clinic, slug=slug)
+        clinic = get_object_or_404(Clinic, slug=slug, is_active=True)
         now = timezone.now()
 
         rows = []
-        for doctor in Doctor.objects.filter(clinic=clinic, specialty__code=request.query_params.get("specialty")):
+        for doctor in Doctor.objects.filter(clinic=clinic, is_active=True, specialty__is_active=True, specialty__code=request.query_params.get("specialty")):
             slot = doctor.slots.filter(is_booked=False, start__gt=now).first()
             if slot is None:
                 continue
@@ -371,6 +371,7 @@ class RecommendView(APIView):
                 {
                     "doctor_id": doctor.id,
                     "doctor": doctor.full_name,
+                    "photo_url": f"/api/doctors/{doctor.id}/photo/?v={int(doctor.photo_updated.timestamp())}" if doctor.photo_updated else "",
                     "room": doctor.room,
                     "delay_minutes": doctor.delay_minutes,
                     "visit_minutes": visit_minutes,
@@ -467,7 +468,7 @@ class TelegramWebhookView(APIView):
 
 
 class StaffQueueView(APIView):
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsStaff]
 
     @extend_schema(responses=StaffAppointmentSerializer(many=True))
     def get(self, request):
@@ -486,7 +487,7 @@ class StaffQueueView(APIView):
 
 
 class StaffAppointmentUpdateView(APIView):
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsStaff]
 
     @extend_schema(request=StaffUpdateSerializer, responses=StaffAppointmentSerializer)
     def patch(self, request, pk):

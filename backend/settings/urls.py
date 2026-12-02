@@ -9,6 +9,16 @@ class LoginView(ObtainAuthToken):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
 
+    def post(self, request, *args, **kwargs):
+        response = super().post(request, *args, **kwargs)
+        from rest_framework.authtoken.models import Token
+        from apps.clinics.permissions import role_of
+
+        token = Token.objects.get(key=response.data["token"])
+        response.data["role"] = role_of(token.user)
+        response.data["username"] = token.user.username
+        return response
+
 
 urlpatterns = [
     path("admin/", admin.site.urls),

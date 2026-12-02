@@ -5,23 +5,9 @@ from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from apps.clinics.models import Clinic, Doctor, Specialty, TimeSlot
-
-SPECIALTIES = [
-    ("general_practitioner", "General practitioner", 15, 8000),
-    ("pediatrician", "Pediatrician", 20, 9000),
-    ("cardiologist", "Cardiologist", 25, 15000),
-    ("dermatologist", "Dermatologist", 20, 12000),
-    ("proctologist", "Proctologist", 20, 12000),
-    ("neurologist", "Neurologist", 25, 13000),
-    ("ent", "ENT specialist", 20, 10000),
-    ("ophthalmologist", "Ophthalmologist", 20, 10000),
-    ("gynecologist", "Gynecologist", 25, 12000),
-    ("urologist", "Urologist", 20, 12000),
-    ("endocrinologist", "Endocrinologist", 25, 13000),
-    ("gastroenterologist", "Gastroenterologist", 25, 13000),
-    ("orthopedist", "Orthopedist", 25, 12000),
-]
+from apps.clinics.models import Clinic, Doctor, Specialty, StaffProfile
+from apps.clinics.schedule import ensure_slots
+from apps.clinics.templates import SPECIALTY_TEMPLATES
 
 OLD_NAMES = {
     "Айгерим Нурлановна": "Dr. Aigerim Nurlanovna",
@@ -59,10 +45,30 @@ DOCTORS = [
 
 
 class Command(BaseCommand):
-    help = "Add demo clinic, doctors and free slots"
+    help = "Add demo clinic, doctors and free slots (only on an empty database), keep slots topped up, keep the staff user"
+
+    def add_arguments(self, parser):
+        parser.add_argument("--force", action="store_true", help="Create the demo clinic even if clinics already exist")
 
     def handle(self, *args, **options):
-        clinic, _ = Clinic.objects.update_or_create(
+        if options["force"] or not Clinic.objects.exists():
+            self.create_demo()
+
+        for doctor in Doctor.objects.filter(is_active=True).select_related("specialty", "clinic"):
+            ensure_slots(doctor)
+
+        password = os.getenv("STAFF_PASSWORD") or "kezek-staff-2026"
+        user, created = User.objects.get_or_create(username="reception", defaults={"is_staff": True})
+        user.is_staff = True
+        user.is_active = True
+        user.set_password(password)
+        user.save()
+        StaffProfile.objects.get_or_create(user=user, defaults={"role": "admin", "full_name": "Reception"})
+
+        self.stdout.write(self.style.SUCCESS("Demo data is ready"))
+
+    def create_demo(self):
+        clinic, _ = Clinic.objects.get_or_create(
             slug="pilot-clinic",
             defaults={
                 "name": "Клиника «Кезек»",
@@ -72,40 +78,13 @@ class Command(BaseCommand):
                 "map_url": "https://2gis.kz/almaty/search/Абая 10",
             },
         )
-
-        for code, name, minutes, price in SPECIALTIES:
+        for code, name, minutes, price in SPECIALTY_TEMPLATES:
             Specialty.objects.get_or_create(
                 clinic=clinic, code=code, defaults={"name": name, "visit_minutes": minutes, "price": price}
             )
-
-        today = timezone.localdate()
         for code, full_name, room in DOCTORS:
             specialty = Specialty.objects.get(clinic=clinic, code=code)
             Doctor.objects.filter(clinic=clinic, full_name=OLD_NAMES[full_name]).update(full_name=full_name)
-            doctor, _ = Doctor.objects.get_or_create(
+            Doctor.objects.get_or_create(
                 clinic=clinic, full_name=full_name, defaults={"specialty": specialty, "room": room}
             )
-            step = timedelta(minutes=specialty.visit_minutes)
-            known = set(doctor.slots.filter(start__gte=timezone.now() - timedelta(days=1)).values_list("start", flat=True))
-            new_slots = []
-
-            for day_number in range(7):
-                day = today + timedelta(days=day_number)
-                if day.weekday() == 6:
-                    continue
-                start = timezone.make_aware(datetime.combine(day, time(9, 0)))
-                end_of_day = timezone.make_aware(datetime.combine(day, time(18, 0)))
-                while start + step <= end_of_day:
-                    if timezone.localtime(start).hour != 13 and start not in known:
-                        new_slots.append(TimeSlot(doctor=doctor, start=start, end=start + step))
-                    start = start + step
-
-            TimeSlot.objects.bulk_create(new_slots)
-
-        password = os.getenv("STAFF_PASSWORD") or "kezek-staff-2026"
-        user, created = User.objects.get_or_create(username="reception", defaults={"is_staff": True})
-        user.is_staff = True
-        user.set_password(password)
-        user.save()
-
-        self.stdout.write(self.style.SUCCESS("Demo data is ready"))
