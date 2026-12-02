@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from django.db.models import Avg, Count
+from django.db.models import Avg, Count, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.conf import settings
@@ -8,12 +8,13 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import generics
 from apps.clinics.permissions import IsClinicAdmin, IsStaff
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.clinics.models import Clinic, Doctor, TimeSlot
 
-from .models import PAYABLE_STATUSES, Appointment, Patient, Payment, TelegramLogin
+from .models import ACTIVE_STATUSES, PAYABLE_STATUSES, Appointment, Patient, Payment, TelegramLogin
 from . import telegram
 from .notify import notify_bill, notify_queue, notify_receipt
 from .payments import create_payment
@@ -183,14 +184,99 @@ class BoardView(APIView):
         return Response(rows)
 
 
+def parse_range(request):
+    raw_from = request.query_params.get("date_from")
+    raw_to = request.query_params.get("date_to")
+    if not raw_from and not raw_to:
+        return None, None
+    try:
+        date_from = datetime.strptime(raw_from or raw_to, "%Y-%m-%d").date()
+        date_to = datetime.strptime(raw_to or raw_from, "%Y-%m-%d").date()
+    except ValueError:
+        raise ValidationError({"date_from": ["Dates must look like 2026-12-31."]})
+    if date_to < date_from:
+        date_from, date_to = date_to, date_from
+    if (date_to - date_from).days > 366:
+        raise ValidationError({"date_to": ["The period cannot be longer than one year."]})
+    return date_from, date_to
+
+
+class StaffVisitsView(APIView):
+    permission_classes = [IsStaff]
+
+    @extend_schema(responses=dict)
+    def get(self, request):
+        close_stale_visits()
+        date_from, date_to = parse_range(request)
+        if date_from is None:
+            date_from = date_to = timezone.localdate()
+
+        qs = Appointment.objects.filter(slot__start__date__gte=date_from, slot__start__date__lte=date_to).select_related(
+            "patient", "doctor", "slot", "doctor__specialty"
+        )
+        doctor = request.query_params.get("doctor")
+        if doctor and doctor != "all":
+            qs = qs.filter(doctor_id=doctor)
+        clinic = request.query_params.get("clinic")
+        if clinic and clinic != "all":
+            qs = qs.filter(doctor__clinic_id=clinic)
+        status = request.query_params.get("status")
+        if status == "active":
+            qs = qs.filter(status__in=ACTIVE_STATUSES)
+        elif status and status != "all":
+            qs = qs.filter(status=status)
+        query = (request.query_params.get("q") or "").strip()
+        if query:
+            qs = qs.filter(Q(patient__full_name__icontains=query) | Q(patient__phone__icontains=query) | Q(family_member__full_name__icontains=query))
+        qs = qs.order_by("slot__start", "id")
+
+        paid = Payment.objects.filter(appointment__in=qs, status="paid").aggregate(total=Sum("amount"))["total"] or 0
+        summary = {
+            "total": qs.count(),
+            "patients": qs.values("patient_id").distinct().count(),
+            "active": qs.filter(status__in=ACTIVE_STATUSES).count(),
+            "completed": qs.filter(status="completed").count(),
+            "no_show": qs.filter(status="no_show").count(),
+            "cancelled": qs.filter(status="cancelled").count(),
+            "billed": qs.filter(status="completed", final_price__isnull=False).count(),
+            "revenue": paid,
+        }
+
+        try:
+            page_size = min(max(int(request.query_params.get("page_size", 20)), 5), 100)
+            page = max(int(request.query_params.get("page", 1)), 1)
+        except ValueError:
+            raise ValidationError({"page": ["Page numbers must be whole numbers."]})
+        pages = max((summary["total"] + page_size - 1) // page_size, 1)
+        page = min(page, pages)
+        items = qs[(page - 1) * page_size : page * page_size]
+        return Response(
+            {
+                "date_from": date_from,
+                "date_to": date_to,
+                "page": page,
+                "pages": pages,
+                "page_size": page_size,
+                "count": summary["total"],
+                "summary": summary,
+                "results": StaffAppointmentSerializer(items, many=True).data,
+            }
+        )
+
+
 class StaffStatsView(APIView):
     permission_classes = [IsClinicAdmin]
 
     @extend_schema(responses=dict)
     def get(self, request):
-        days = int(request.query_params.get("days", 30))
-        since = timezone.now() - timedelta(days=days)
-        appointments = Appointment.objects.filter(slot__start__gte=since, slot__start__lte=timezone.now() + timedelta(days=1))
+        date_from, date_to = parse_range(request)
+        if date_from is not None:
+            days = (date_to - date_from).days + 1
+            appointments = Appointment.objects.filter(slot__start__date__gte=date_from, slot__start__date__lte=date_to)
+        else:
+            days = int(request.query_params.get("days", 30))
+            since = timezone.now() - timedelta(days=days)
+            appointments = Appointment.objects.filter(slot__start__gte=since, slot__start__lte=timezone.now() + timedelta(days=1))
 
         total = appointments.count()
         completed = appointments.filter(status="completed")
