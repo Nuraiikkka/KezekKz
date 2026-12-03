@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { getErrorText } from '../api.js'
 import { StatusBadge } from '../components/Badge.jsx'
+import ConfirmCash from '../components/ConfirmCash.jsx'
 import DateRange from '../components/DateRange.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import Pagination from '../components/Pagination.jsx'
@@ -204,19 +205,42 @@ export default function StaffVisits() {
                     {t('j.contact')}: {item.patient_name} · {item.patient_phone}
                   </div>
                 </div>
-                <div className="flex items-center gap-3 text-right text-sm">
+                <div className="flex items-start gap-3 text-right text-sm">
                   <div>
                     <StatusBadge status={item.status} />
                     {item.payment && item.payment.status === 'paid' ? (
-                      <div className="mt-1 text-brand-700">{item.payment.amount.toLocaleString('ru-RU')} ₸</div>
+                      <>
+                        <div className="mt-1 font-medium text-brand-700">
+                          {item.payment.amount.toLocaleString('ru-RU')} ₸ · {t('p.paid')}
+                        </div>
+                        {item.payment.confirmed_by && <div className="text-xs text-slate-500">{t('p.confirmedby')}: {item.payment.confirmed_by}</div>}
+                      </>
+                    ) : item.payment ? (
+                      <>
+                        <div className="mt-1 font-medium text-amber-700">{item.payment.amount.toLocaleString('ru-RU')} ₸</div>
+                        <div className="text-xs text-amber-700">
+                          {t('j.waitcash')} · № {item.payment.receipt_number}
+                        </div>
+                      </>
                     ) : item.billed ? (
-                      <div className="mt-1 text-amber-700">{item.price.toLocaleString('ru-RU')} ₸</div>
+                      <>
+                        <div className="mt-1 font-medium text-amber-700">{item.price.toLocaleString('ru-RU')} ₸</div>
+                        <div className="text-xs text-slate-500">{t('j.waitpatient')}</div>
+                      </>
+                    ) : item.status === 'completed' ? (
+                      <div className="mt-1 text-xs text-slate-500">{t('j.nobill')}</div>
                     ) : null}
                   </div>
                   <Link to={`/staff/patients/${item.patient_id}`} className="btn-light px-3 py-1 text-sm">
                     {t('j.open')}
                   </Link>
                 </div>
+                {item.payment && item.payment.status !== 'paid' && (
+                  <div className="w-full rounded-xl bg-amber-50 p-3 text-left">
+                    <p className="text-sm text-amber-900">{t('s.cashrule')}</p>
+                    <ConfirmCash item={item} onDone={load} />
+                  </div>
+                )}
               </div>
             ))}
           </div>
