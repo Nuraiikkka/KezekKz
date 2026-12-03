@@ -4,7 +4,7 @@ import api, { getErrorText } from '../api.js'
 import { StatusBadge } from '../components/Badge.jsx'
 import ConfirmCash from '../components/ConfirmCash.jsx'
 import { useLang } from '../i18n.jsx'
-import { addDays, clearStaffSession, saveStaffSession, staffHeaders } from '../staffApi.js'
+import { addDays, clearStaffSession, loadFilters, saveFilters, saveStaffSession, staffHeaders } from '../staffApi.js'
 
 const URGENCY = ['routine', 'priority', 'urgent']
 
@@ -103,7 +103,10 @@ function Dashboard({ onLogout }) {
   const [pending, setPending] = useState([])
   const [multiClinic, setMultiClinic] = useState(false)
   const [cashSearch, setCashSearch] = useState('')
-  const [date, setDate] = useState(() => new Date().toLocaleDateString('sv-SE'))
+  const [date, setDate] = useState(() => {
+    const saved = loadFilters('queue')
+    return saved.date && saved.date !== 'today' ? saved.date : new Date().toLocaleDateString('sv-SE')
+  })
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -113,11 +116,19 @@ function Dashboard({ onLogout }) {
       setDoctors(all)
       setMultiClinic(response.data.length > 1)
       if (all.length > 0) {
-        setDoctorId(String(all[0].id))
-        setDelay(all[0].delay_minutes)
+        const wanted = loadFilters('queue').doctorId
+        const chosen = all.find((item) => String(item.id) === String(wanted)) || all[0]
+        setDoctorId(String(chosen.id))
+        setDelay(chosen.delay_minutes)
       }
     })
   }, [])
+
+  useEffect(() => {
+    if (!doctorId) return
+    const today = new Date().toLocaleDateString('sv-SE')
+    saveFilters('queue', { doctorId, date: date === today ? 'today' : date })
+  }, [doctorId, date])
 
   const load = useCallback(() => {
     if (!doctorId) return

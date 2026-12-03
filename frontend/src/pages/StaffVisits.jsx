@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { getErrorText } from '../api.js'
 import { StatusBadge } from '../components/Badge.jsx'
@@ -6,7 +6,7 @@ import DateRange from '../components/DateRange.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import Pagination from '../components/Pagination.jsx'
 import { useLang } from '../i18n.jsx'
-import { presetRange, staffHeaders } from '../staffApi.js'
+import { clearFilters, detectPreset, loadFilters, presetRange, saveFilters, staffHeaders } from '../staffApi.js'
 
 const STATUSES = ['all', 'active', 'booked', 'checked_in', 'in_progress', 'completed', 'no_show', 'cancelled']
 
@@ -37,14 +37,20 @@ function Summary({ data, title }) {
 
 export default function StaffVisits() {
   const { t, locale } = useLang()
-  const [range, setRange] = useState(() => presetRange('today'))
+  const saved = useState(() => loadFilters('visits'))[0]
+  const [range, setRange] = useState(() => {
+    if (saved.preset) return presetRange(saved.preset)
+    if (saved.from && saved.to) return { from: saved.from, to: saved.to }
+    return presetRange('today')
+  })
   const [doctors, setDoctors] = useState([])
-  const [doctor, setDoctor] = useState('all')
-  const [status, setStatus] = useState('all')
-  const [query, setQuery] = useState('')
-  const [search, setSearch] = useState('')
-  const [pageSize, setPageSize] = useState(20)
-  const [page, setPage] = useState(1)
+  const [doctor, setDoctor] = useState(saved.doctor || 'all')
+  const [status, setStatus] = useState(saved.status || 'all')
+  const [query, setQuery] = useState(saved.query || '')
+  const [search, setSearch] = useState((saved.query || '').trim())
+  const searchRef = useRef((saved.query || '').trim())
+  const [pageSize, setPageSize] = useState(saved.pageSize || 20)
+  const [page, setPage] = useState(saved.page || 1)
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [denied, setDenied] = useState(false)
@@ -52,14 +58,36 @@ export default function StaffVisits() {
   useEffect(() => {
     api.get('/clinics/').then(async (response) => {
       const lists = await Promise.all(response.data.map((clinic) => api.get(`/clinics/${clinic.slug}/doctors/`).then((r) => r.data)))
-      setDoctors(lists.flat())
+      const all = lists.flat()
+      setDoctors(all)
+      setDoctor((current) => (current === 'all' || all.some((item) => String(item.id) === String(current)) ? current : 'all'))
     })
   }, [])
 
   useEffect(() => {
+    saveFilters('visits', { preset: detectPreset(range), from: range.from, to: range.to, doctor, status, query, page, pageSize })
+  }, [range, doctor, status, query, page, pageSize])
+
+  function resetFilters() {
+    clearFilters('visits')
+    setRange(presetRange('today'))
+    setDoctor('all')
+    setStatus('all')
+    setQuery('')
+    setSearch('')
+    searchRef.current = ''
+    setPageSize(20)
+    setPage(1)
+  }
+
+  useEffect(() => {
     const timer = setTimeout(() => {
-      setSearch(query.trim())
-      setPage(1)
+      const next = query.trim()
+      if (next !== searchRef.current) {
+        searchRef.current = next
+        setSearch(next)
+        setPage(1)
+      }
     }, 350)
     return () => clearTimeout(timer)
   }, [query])
@@ -103,6 +131,11 @@ export default function StaffVisits() {
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">{t('j.title')}</h1>
       <DateRange value={range} onChange={change(setRange)} />
+      <div className="text-right">
+        <button type="button" onClick={resetFilters} className="text-sm text-slate-500 underline">
+          {t('j.reset')}
+        </button>
+      </div>
 
       <div className="card grid gap-3 sm:grid-cols-4">
         <label className="text-sm text-slate-600">

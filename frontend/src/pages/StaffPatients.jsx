@@ -4,12 +4,17 @@ import api from '../api.js'
 import BackLink from '../components/BackLink.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import { useLang } from '../i18n.jsx'
+import { loadFilters, saveFilters } from '../staffApi.js'
 
 export default function StaffPatients() {
   const { t } = useLang()
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(() => loadFilters('patients').query || '')
   const [list, setList] = useState([])
   const [denied, setDenied] = useState(false)
+
+  useEffect(() => {
+    saveFilters('patients', { query })
+  }, [query])
 
   useEffect(() => {
     const token = localStorage.getItem('staffToken')

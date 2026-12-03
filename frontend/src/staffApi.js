@@ -77,3 +77,36 @@ export function shiftRange(range, direction) {
   const span = Math.round((to - from) / 86400000) + 1
   return { from: addDays(range.from, direction * span), to: addDays(range.to, direction * span) }
 }
+
+export function loadFilters(key) {
+  try {
+    return JSON.parse(sessionStorage.getItem(`staff-filters-${key}`)) || {}
+  } catch {
+    return {}
+  }
+}
+
+export function saveFilters(key, value) {
+  try {
+    sessionStorage.setItem(`staff-filters-${key}`, JSON.stringify(value))
+  } catch {
+    return
+  }
+}
+
+export function clearFilters(key) {
+  try {
+    sessionStorage.removeItem(`staff-filters-${key}`)
+  } catch {
+    return
+  }
+}
+
+export const RANGE_PRESETS = ['today', 'yesterday', 'week', 'lastweek', 'month', 'lastmonth', 'last30']
+
+export function detectPreset(range) {
+  return RANGE_PRESETS.find((name) => {
+    const candidate = presetRange(name)
+    return candidate.from === range.from && candidate.to === range.to
+  }) || null
+}
