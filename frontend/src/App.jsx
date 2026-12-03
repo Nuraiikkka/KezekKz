@@ -57,6 +57,7 @@ export default function App() {
           <Route path="/staff/patients" element={<StaffPatients />} />
           <Route path="/staff/patients/:id" element={<StaffPatient />} />
           <Route path="/board" element={<Board />} />
+          <Route path="/staff/board" element={<Board />} />
           <Route path="/qr" element={<QrPoster />} />
           <Route path="*" element={<EmptyState title={t('nf.title')} text={t('nf.text')} to="/" action={t('nf.home')} />} />
         </Routes>

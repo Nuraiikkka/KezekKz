@@ -93,7 +93,7 @@ export default function StaffHeader() {
                   </NavLink>
                 </>
               )}
-              <NavLink to="/board" className={linkClass}>
+              <NavLink to="/staff/board" className={linkClass}>
                 {t('nav.board')}
               </NavLink>
               <NavLink to="/qr" className={linkClass}>
