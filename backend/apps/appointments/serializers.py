@@ -142,7 +142,7 @@ class QueueInfoSerializer(serializers.Serializer):
 class PaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
-        fields = ["method", "amount", "status", "card_last4", "receipt_number", "paid_at"]
+        fields = ["method", "amount", "status", "card_last4", "receipt_number", "paid_at", "confirmed_by"]
 
 
 class AppointmentSerializer(serializers.ModelSerializer):

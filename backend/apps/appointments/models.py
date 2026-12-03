@@ -110,6 +110,7 @@ class Payment(models.Model):
     card_last4 = models.CharField(max_length=4, blank=True, default="")
     receipt_number = models.CharField(max_length=30)
     paid_at = models.DateTimeField(null=True, blank=True)
+    confirmed_by = models.CharField(max_length=150, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

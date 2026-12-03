@@ -9,10 +9,43 @@ function formatMoney(value) {
   return `${value.toLocaleString('ru-RU')} ₸`
 }
 
+function CashSlip({ appointment }) {
+  const { t } = useLang()
+  const payment = appointment.payment
+  return (
+    <div className="card mt-4 border-amber-200">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-medium">{t('p.cashslip')}</h2>
+        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">{t('p.pending')}</span>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-2">
+          <QRCodeSVG value={payment.receipt_number} size={112} />
+        </div>
+        <div className="space-y-1 text-sm">
+          <p className="text-slate-500">{t('p.slipnumber')}</p>
+          <p className="text-2xl font-bold tracking-wide">{payment.receipt_number}</p>
+          <p className="text-2xl font-bold text-brand-700">{formatMoney(payment.amount)}</p>
+          <p>
+            <span className="text-slate-500">{t('t.doctor')}:</span> {appointment.doctor}
+          </p>
+        </div>
+      </div>
+      <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{t('p.slipwait')}</p>
+      <p className="mt-2 text-xs text-slate-500">{t('p.slipafter')}</p>
+      <button onClick={() => window.print()} className="btn-light mt-3">
+        {t('p.printslip')}
+      </button>
+    </div>
+  )
+}
+
 function Receipt({ appointment }) {
   const { t, locale } = useLang()
   const payment = appointment.payment
   const paid = payment.status === 'paid'
+
+  if (!paid && payment.method === 'cash') return <CashSlip appointment={appointment} />
 
   return (
     <div className="card mt-4">
@@ -39,6 +72,11 @@ function Receipt({ appointment }) {
           <p>
             <span className="text-slate-500">{t('t.time')}:</span>{' '}
             {new Date(payment.paid_at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', hour12: false })}
+          </p>
+        )}
+        {payment.confirmed_by && (
+          <p>
+            <span className="text-slate-500">{t('p.confirmedby')}:</span> {payment.confirmed_by}
           </p>
         )}
         <p className="pt-1 text-lg font-semibold">{payment.amount === 0 ? t('p.free') : formatMoney(payment.amount)}</p>

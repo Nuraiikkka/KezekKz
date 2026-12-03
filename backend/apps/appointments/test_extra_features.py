@@ -189,3 +189,69 @@ class TelegramTests(SmartFeaturesBase):
     def test_config_shows_bot(self):
         with override_settings(TELEGRAM_BOT_USERNAME="kezek_bot"):
             self.assertEqual(self.client.get("/api/config/").data["telegram_bot"], "kezek_bot")
+
+
+class CashReceiptTests(SmartFeaturesBase):
+    def cash_visit(self):
+        token = self.book(self.slots[0]).data["token"]
+        appointment = Appointment.objects.get(token=token)
+        Appointment.objects.filter(token=token).update(status="completed", final_price=11000)
+        self.client.post(f"/api/appointments/{token}/pay/", {"method": "cash"}, format="json")
+        return token, Appointment.objects.get(token=token)
+
+    def test_patient_gets_a_pending_receipt_with_a_number(self):
+        token, appointment = self.cash_visit()
+        data = self.client.get(f"/api/appointments/{token}/").data["payment"]
+        self.assertEqual(data["status"], "pending")
+        self.assertTrue(data["receipt_number"].startswith("KZ-"))
+        self.assertEqual(data["amount"], 11000)
+        self.assertEqual(data["confirmed_by"], "")
+
+    def test_staff_confirms_with_the_right_number_and_it_is_recorded(self):
+        token, appointment = self.cash_visit()
+        self.staff()
+        number = appointment.payment.receipt_number
+        result = self.client.post(f"/api/staff/appointments/{appointment.id}/mark-paid/", {"receipt_number": number.lower()}, format="json")
+        self.assertEqual(result.status_code, 200)
+        self.client.credentials()
+        payment = self.client.get(f"/api/appointments/{token}/").data["payment"]
+        self.assertEqual(payment["status"], "paid")
+        self.assertEqual(payment["confirmed_by"], "nurse")
+        self.assertIsNotNone(payment["paid_at"])
+
+    def test_wrong_receipt_number_is_rejected(self):
+        token, appointment = self.cash_visit()
+        self.staff()
+        result = self.client.post(f"/api/staff/appointments/{appointment.id}/mark-paid/", {"receipt_number": "KZ-000000-00000"}, format="json")
+        self.assertEqual(result.status_code, 400)
+        appointment.payment.refresh_from_db()
+        self.assertEqual(appointment.payment.status, "pending")
+
+    def test_cannot_confirm_twice(self):
+        token, appointment = self.cash_visit()
+        self.staff()
+        self.client.post(f"/api/staff/appointments/{appointment.id}/mark-paid/", {}, format="json")
+        again = self.client.post(f"/api/staff/appointments/{appointment.id}/mark-paid/", {}, format="json")
+        self.assertEqual(again.status_code, 400)
+
+    def test_pending_list_can_be_searched_by_receipt_number(self):
+        token, appointment = self.cash_visit()
+        self.staff()
+        number = appointment.payment.receipt_number
+        self.assertEqual(len(self.client.get(f"/api/staff/payments/pending/?q={number}").data), 1)
+        self.assertEqual(len(self.client.get("/api/staff/payments/pending/?q=nothing-like-this").data), 0)
+        self.assertEqual(len(self.client.get(f"/api/staff/payments/pending/?q={appointment.patient.phone[-6:]}").data), 1)
+
+    def test_nobody_confirms_without_staff_login(self):
+        token, appointment = self.cash_visit()
+        result = self.client.post(f"/api/staff/appointments/{appointment.id}/mark-paid/", {}, format="json")
+        self.assertEqual(result.status_code, 401)
+
+    def test_cashier_payment_records_who_took_it(self):
+        token = self.book(self.slots[0]).data["token"]
+        Appointment.objects.filter(token=token).update(status="completed", final_price=9000)
+        appointment = Appointment.objects.get(token=token)
+        self.staff()
+        self.client.post(f"/api/staff/appointments/{appointment.id}/pay/", {"method": "cash"}, format="json")
+        appointment.payment.refresh_from_db()
+        self.assertEqual(appointment.payment.confirmed_by, "nurse")

@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { getErrorText } from '../api.js'
 import { StatusBadge } from '../components/Badge.jsx'
+import ConfirmCash from '../components/ConfirmCash.jsx'
 import { useLang } from '../i18n.jsx'
 import { addDays, clearStaffSession, saveStaffSession, staffHeaders } from '../staffApi.js'
 
@@ -94,13 +95,14 @@ function Login({ onLogin }) {
 }
 
 function Dashboard({ onLogout }) {
-  const { t, reasonText } = useLang()
+  const { t, reasonText, locale } = useLang()
   const [doctors, setDoctors] = useState([])
   const [doctorId, setDoctorId] = useState('')
   const [queue, setQueue] = useState([])
   const [delay, setDelay] = useState(0)
   const [pending, setPending] = useState([])
   const [multiClinic, setMultiClinic] = useState(false)
+  const [cashSearch, setCashSearch] = useState('')
   const [date, setDate] = useState(() => new Date().toLocaleDateString('sv-SE'))
   const [error, setError] = useState('')
 
@@ -160,13 +162,6 @@ function Dashboard({ onLogout }) {
 
   function setPrice(id, price) {
     update(id, { status: 'completed', final_price: price })
-  }
-
-  function markPaid(id) {
-    api
-      .post(`/staff/appointments/${id}/mark-paid/`, {}, authHeader())
-      .then(loadPending)
-      .catch((err) => setError(getErrorText(err)))
   }
 
   function changeDoctor(id) {
@@ -264,21 +259,37 @@ function Dashboard({ onLogout }) {
       </div>
 
       {pending.length > 0 && (
-        <div className="card mt-4 border-amber-200 bg-amber-50">
-          <h2 className="font-medium">{t('s.pending')}</h2>
-          <div className="mt-2 space-y-2">
-            {pending.map((item) => (
-              <div key={item.id} className="flex items-center justify-between gap-2 text-sm">
-                <span>
-                  {item.patient_name} · {item.payment.amount.toLocaleString('ru-RU')} ₸
-                </span>
-                <button onClick={() => markPaid(item.id)} className="btn px-3 py-1 text-sm">
-                  {t('s.takepay')}
-                </button>
-              </div>
-            ))}
+        <section className="card mt-4 border-amber-200 bg-amber-50" aria-label={t('s.cashdesk')}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-medium">{t('s.cashdesk')}</h2>
+            <label className="text-sm text-slate-600">
+              <span className="sr-only">{t('s.findslip')}</span>
+              <input className="input w-72 py-1.5 text-sm" placeholder={t('s.findslip')} value={cashSearch} onChange={(event) => setCashSearch(event.target.value)} />
+            </label>
           </div>
-        </div>
+          <p className="mt-1 text-sm text-slate-600">{t('s.cashrule')}</p>
+          <div className="mt-2 space-y-3">
+            {pending
+              .filter((item) => {
+                const q = cashSearch.trim().toLowerCase()
+                return !q || [item.payment.receipt_number, item.patient_name, item.patient_phone].some((v) => v.toLowerCase().includes(q))
+              })
+              .map((item) => (
+                <div key={item.id} className="rounded-xl bg-white p-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      <span className="font-semibold">№ {item.payment.receipt_number}</span> · {item.patient_name} · {item.patient_phone}
+                    </span>
+                    <span className="text-base font-semibold text-amber-800">{item.payment.amount.toLocaleString('ru-RU')} ₸</span>
+                  </div>
+                  <div className="text-slate-500">
+                    {item.doctor} · {new Date(item.slot_start).toLocaleDateString(locale, { dateStyle: 'medium' })}
+                  </div>
+                  <ConfirmCash item={item} onDone={() => { loadPending(); load() }} />
+                </div>
+              ))}
+          </div>
+        </section>
       )}
 
       {error && <p className="mt-3 text-red-600">{error}</p>}
@@ -413,16 +424,14 @@ function Dashboard({ onLogout }) {
                   <p className="text-brand-700">
                     ✓ {t('s.paidby')}: {t('p.' + item.payment.method)} · {item.payment.amount.toLocaleString('ru-RU')} ₸ ·{' '}
                     {t('p.receipt')} № {item.payment.receipt_number}
+                    {item.payment.confirmed_by ? ` · ${t('p.confirmedby')}: ${item.payment.confirmed_by}` : ''}
                   </p>
                 )}
                 {item.payment && item.payment.status !== 'paid' && (
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-amber-700">
-                      {t('p.pending')} · {item.payment.amount.toLocaleString('ru-RU')} ₸
+                      {t('p.pending')} · № {item.payment.receipt_number} · {item.payment.amount.toLocaleString('ru-RU')} ₸ · {t('s.atcash')}
                     </span>
-                    <button onClick={() => markPaid(item.id)} className="btn px-3 py-1 text-sm">
-                      {t('s.takepay')}
-                    </button>
                   </div>
                 )}
               </div>

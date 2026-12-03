@@ -411,6 +411,7 @@ class StaffPayView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         create_payment(appointment, data["method"], iin=data.get("iin", ""), cashier=True)
+        Payment.objects.filter(appointment=appointment).update(confirmed_by=request.user.username)
         appointment.refresh_from_db()
         notify_receipt(appointment)
         return Response(StaffAppointmentSerializer(appointment).data)
@@ -423,8 +424,14 @@ class StaffMarkPaidView(APIView):
     def post(self, request, pk):
         appointment = get_object_or_404(Appointment, id=pk)
         payment = get_object_or_404(Payment, appointment=appointment)
+        if payment.status == "paid":
+            return Response({"payment": ["This payment is already confirmed."]}, status=400)
+        number = (request.data.get("receipt_number") or "").strip().upper()
+        if number and number != payment.receipt_number.upper():
+            return Response({"receipt_number": ["The receipt number does not match this visit."]}, status=400)
         payment.status = "paid"
         payment.paid_at = timezone.now()
+        payment.confirmed_by = request.user.username
         payment.save()
         notify_receipt(appointment)
         return Response(StaffAppointmentSerializer(appointment).data)
@@ -435,8 +442,13 @@ class StaffPendingPaymentsView(APIView):
 
     @extend_schema(responses=StaffAppointmentSerializer(many=True))
     def get(self, request):
-        appointments = Appointment.objects.filter(payment__status="pending").select_related("payment")
-        return Response(StaffAppointmentSerializer(appointments, many=True).data)
+        appointments = Appointment.objects.filter(payment__status="pending").select_related("payment", "patient", "doctor")
+        query = (request.query_params.get("q") or "").strip()
+        if query:
+            appointments = appointments.filter(
+                Q(payment__receipt_number__icontains=query) | Q(patient__full_name__icontains=query) | Q(patient__phone__icontains=query)
+            )
+        return Response(StaffAppointmentSerializer(appointments.order_by("payment__created_at"), many=True).data)
 
 
 class RecommendView(APIView):
