@@ -50,3 +50,44 @@ class FutureVisitTests(BaseTest):
         response = self.client.post(f"/api/appointments/{appointment.token}/arrive/", HTTP_ACCEPT_LANGUAGE="ru")
         self.assertEqual(response.status_code, 400)
         self.assertIn("Отметиться", response.data["status"][0])
+
+
+class WalkInTests(BaseTest):
+    def login(self):
+        user = User.objects.create_user("reception", password="x", is_staff=True)
+        token = Token.objects.create(user=user)
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + token.key)
+
+    def test_walk_in_needs_login(self):
+        response = self.client.post("/api/staff/walk-in/", {"doctor": self.doctor.id, "full_name": "A", "phone": "+77011111111"})
+        self.assertEqual(response.status_code, 401)
+
+    def test_walk_in_goes_to_end_of_queue_and_is_checked_in(self):
+        self.slots[0].start = timezone.now() + timedelta(minutes=1)
+        self.slots[0].end = self.slots[0].start + timedelta(minutes=15)
+        self.slots[0].save()
+        self.book(self.slots[0])
+        self.login()
+        response = self.client.post(
+            "/api/staff/walk-in/", {"doctor": self.doctor.id, "full_name": "Walk In", "phone": "+77012223344"}, format="json"
+        )
+        self.assertEqual(response.status_code, 201)
+        walk = Appointment.objects.get(id=response.data["id"])
+        self.assertEqual(walk.status, "checked_in")
+        self.assertIsNone(walk.intake)
+        self.assertGreaterEqual(walk.slot.start, self.slots[0].end)
+
+    def test_two_walk_ins_do_not_clash(self):
+        self.login()
+        for phone in ("+77010000001", "+77010000002"):
+            response = self.client.post(
+                "/api/staff/walk-in/", {"doctor": self.doctor.id, "full_name": "W", "phone": phone}, format="json"
+            )
+            self.assertEqual(response.status_code, 201)
+        starts = list(Appointment.objects.values_list("slot__start", flat=True))
+        self.assertEqual(len(set(starts)), 2)
+
+    def test_walk_in_validates_phone(self):
+        self.login()
+        response = self.client.post("/api/staff/walk-in/", {"doctor": self.doctor.id, "full_name": "W"}, format="json")
+        self.assertEqual(response.status_code, 400)

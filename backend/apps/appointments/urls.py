@@ -36,6 +36,7 @@ urlpatterns = [
     path("staff/patients/<int:pk>/", patient_views.StaffPatientDetailView.as_view()),
     path("staff/patients/<int:pk>/reset-pin/", patient_views.StaffResetPinView.as_view()),
     path("staff/patients/<int:pk>/records/", patient_views.StaffRecordCreateView.as_view()),
+    path("staff/walk-in/", views.StaffWalkInView.as_view()),
     path("staff/queue/", views.StaffQueueView.as_view()),
     path("staff/appointments/<int:pk>/", views.StaffAppointmentUpdateView.as_view()),
 ]

@@ -5,7 +5,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.conf import settings
 from drf_spectacular.utils import extend_schema
-from rest_framework import generics
+from rest_framework import generics, serializers
 from apps.clinics.permissions import IsClinicAdmin, IsStaff
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.exceptions import ValidationError
@@ -25,6 +25,7 @@ from .serializers import (
     BookingSerializer,
     EarlierSerializer,
     MoveSerializer,
+    PatientInputSerializer,
     PaySerializer,
     RatingSerializer,
     StaffAppointmentSerializer,
@@ -636,3 +637,44 @@ class StaffAppointmentUpdateView(APIView):
         notify_queue(appointment.doctor, timezone.localtime(appointment.slot.start).date())
 
         return Response(StaffAppointmentSerializer(appointment).data)
+
+
+class WalkInSerializer(PatientInputSerializer):
+    doctor = serializers.IntegerField()
+    urgency = serializers.ChoiceField(choices=["routine", "priority", "urgent"], default="routine")
+
+
+class StaffWalkInView(APIView):
+    permission_classes = [IsStaff]
+
+    @extend_schema(request=WalkInSerializer, responses=StaffAppointmentSerializer)
+    def post(self, request):
+        serializer = WalkInSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        doctor = get_object_or_404(Doctor, id=data["doctor"], is_active=True, specialty__is_active=True)
+
+        now = timezone.now().replace(second=0, microsecond=0)
+        day = timezone.localdate(now)
+        step = timedelta(minutes=doctor.specialty.visit_minutes)
+        start = now
+        for item in get_queue(doctor, day):
+            if item.slot.end > start:
+                start = item.slot.end
+        while TimeSlot.objects.filter(doctor=doctor, start=start).exists():
+            start += timedelta(minutes=1)
+
+        patient, _ = Patient.objects.get_or_create(phone=data["phone"], defaults={"full_name": data["full_name"]})
+        slot = TimeSlot.objects.create(doctor=doctor, start=start, end=start + step, is_booked=True)
+        appointment = Appointment.objects.create(
+            patient=patient,
+            doctor=doctor,
+            slot=slot,
+            urgency=data["urgency"],
+            urgency_confirmed=True,
+            status="checked_in",
+            patient_confirmed=True,
+            queue_number=next_queue_number(doctor, start),
+        )
+        notify_queue(doctor, day)
+        return Response(StaffAppointmentSerializer(appointment).data, status=201)

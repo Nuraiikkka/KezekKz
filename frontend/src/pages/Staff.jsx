@@ -98,6 +98,8 @@ function Dashboard({ onLogout }) {
   const { t, reasonText, locale } = useLang()
   const [doctors, setDoctors] = useState([])
   const [doctorId, setDoctorId] = useState('')
+  const [walkOpen, setWalkOpen] = useState(false)
+  const [walk, setWalk] = useState({ full_name: '', phone: '', urgency: 'routine' })
   const [queue, setQueue] = useState([])
   const [delay, setDelay] = useState(0)
   const [pending, setPending] = useState([])
@@ -168,6 +170,20 @@ function Dashboard({ onLogout }) {
     api
       .patch(`/staff/appointments/${id}/`, data, authHeader())
       .then(load)
+      .catch((err) => setError(getErrorText(err)))
+  }
+
+  function addWalkIn(event) {
+    event.preventDefault()
+    setError('')
+    api
+      .post('/staff/walk-in/', { ...walk, doctor: Number(doctorId) }, authHeader())
+      .then(() => {
+        setWalk({ full_name: '', phone: '', urgency: 'routine' })
+        setWalkOpen(false)
+        setDate(new Date().toLocaleDateString('sv-SE'))
+        load()
+      })
       .catch((err) => setError(getErrorText(err)))
   }
 
@@ -267,6 +283,42 @@ function Dashboard({ onLogout }) {
         <button onClick={saveDelay} className="btn-light">
           {t('s.save')}
         </button>
+      </div>
+
+      <div className="mt-3">
+        {!walkOpen ? (
+          <button type="button" onClick={() => setWalkOpen(true)} className="btn">
+            + {t('w.add')}
+          </button>
+        ) : (
+          <form onSubmit={addWalkIn} className="card grid gap-3 sm:grid-cols-4">
+            <label className="text-sm text-slate-600 sm:col-span-2">
+              {t('w.name')}
+              <input required className="input mt-1" value={walk.full_name} onChange={(event) => setWalk({ ...walk, full_name: event.target.value })} />
+            </label>
+            <label className="text-sm text-slate-600">
+              {t('w.phone')}
+              <input required className="input mt-1" placeholder="+7 7__ ___ __ __" value={walk.phone} onChange={(event) => setWalk({ ...walk, phone: event.target.value })} />
+            </label>
+            <label className="text-sm text-slate-600">
+              {t('b.urgency')}
+              <select className="input mt-1" value={walk.urgency} onChange={(event) => setWalk({ ...walk, urgency: event.target.value })}>
+                {URGENCY.map((level) => (
+                  <option key={level} value={level}>
+                    {t('urgency.' + level)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="text-xs text-slate-500 sm:col-span-4">{t('w.hint')}</p>
+            <div className="flex gap-2 sm:col-span-4">
+              <button className="btn">{t('w.save')}</button>
+              <button type="button" onClick={() => setWalkOpen(false)} className="btn-light">
+                {t('c.close')}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       {pending.length > 0 && (
