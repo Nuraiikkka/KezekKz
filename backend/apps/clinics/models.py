@@ -3,6 +3,8 @@ from datetime import time
 from django.conf import settings
 from django.db import models
 
+from .lang import pick
+
 
 class Clinic(models.Model):
     name = models.CharField(max_length=200)
@@ -12,9 +14,22 @@ class Clinic(models.Model):
     hours = models.CharField(max_length=120, blank=True)
     map_url = models.URLField(max_length=300, blank=True)
     is_active = models.BooleanField(default=True)
+    translations = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return self.name
+
+    @property
+    def display_name(self):
+        return pick(self, "name")
+
+    @property
+    def display_address(self):
+        return pick(self, "address")
+
+    @property
+    def display_hours(self):
+        return pick(self, "hours")
 
 
 class Specialty(models.Model):
@@ -47,9 +62,14 @@ class Doctor(models.Model):
     photo = models.BinaryField(null=True, blank=True, editable=False)
     photo_type = models.CharField(max_length=30, blank=True, default="")
     photo_updated = models.DateTimeField(null=True, blank=True)
+    translations = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return self.full_name
+
+    @property
+    def display_name(self):
+        return pick(self, "full_name")
 
     def work_day_numbers(self):
         return [int(x) for x in self.work_days.split(",") if x.strip().isdigit()]

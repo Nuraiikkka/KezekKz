@@ -4,6 +4,15 @@ const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000/api',
 })
 
+api.interceptors.request.use((config) => {
+  try {
+    config.headers['Accept-Language'] = localStorage.getItem('lang') || 'ru'
+  } catch {
+    config.headers['Accept-Language'] = 'ru'
+  }
+  return config
+})
+
 export function getErrorText(error) {
   if (!error.response) {
     return 'Cannot connect to the server.'

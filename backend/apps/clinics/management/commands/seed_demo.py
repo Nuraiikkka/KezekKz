@@ -6,6 +6,7 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from apps.clinics.demo_schedules import DEMO_SCHEDULES, expand
+from apps.clinics.demo_translations import clinic_translations, doctor_translations
 from apps.clinics.models import Clinic, Doctor, DoctorDay, Specialty, StaffProfile
 from apps.clinics.schedule import ensure_slots
 from apps.clinics.templates import SPECIALTY_TEMPLATES
@@ -77,6 +78,7 @@ class Command(BaseCommand):
                 "phone": "+7 727 123 45 67",
                 "hours": "Пн–Сб 09:00–18:00, перерыв 13:00–14:00",
                 "map_url": "https://2gis.kz/almaty/search/Абая 10",
+                "translations": clinic_translations(),
             },
         )
         for code, name, minutes, price in SPECIALTY_TEMPLATES:
@@ -87,7 +89,7 @@ class Command(BaseCommand):
             specialty = Specialty.objects.get(clinic=clinic, code=code)
             Doctor.objects.filter(clinic=clinic, full_name=OLD_NAMES[full_name]).update(full_name=full_name)
             doctor, created = Doctor.objects.get_or_create(
-                clinic=clinic, full_name=full_name, defaults={"specialty": specialty, "room": room}
+                clinic=clinic, full_name=full_name, defaults={"specialty": specialty, "room": room, "translations": doctor_translations(full_name)}
             )
             if created and full_name in DEMO_SCHEDULES:
                 rows = expand(DEMO_SCHEDULES[full_name])

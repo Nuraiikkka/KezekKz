@@ -4,6 +4,10 @@ from .models import Clinic, Doctor, Specialty, TimeSlot
 
 
 class ClinicSerializer(serializers.ModelSerializer):
+    name = serializers.CharField(source="display_name")
+    address = serializers.CharField(source="display_address")
+    hours = serializers.CharField(source="display_hours")
+
     class Meta:
         model = Clinic
         fields = ["id", "name", "slug", "address", "phone", "hours", "map_url"]
@@ -16,6 +20,7 @@ class SpecialtySerializer(serializers.ModelSerializer):
 
 
 class DoctorSerializer(serializers.ModelSerializer):
+    full_name = serializers.CharField(source="display_name")
     specialty = serializers.CharField(source="specialty.name")
     photo_url = serializers.SerializerMethodField()
 
@@ -38,7 +43,7 @@ class DoctorDelaySerializer(serializers.ModelSerializer):
 
 
 class TimeSlotSerializer(serializers.ModelSerializer):
-    doctor = serializers.CharField(source="doctor.full_name")
+    doctor = serializers.CharField(source="doctor.display_name")
 
     class Meta:
         model = TimeSlot

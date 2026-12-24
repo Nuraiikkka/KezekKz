@@ -28,14 +28,19 @@ function ClinicForm({ clinic, onSaved, onCancel }) {
     hours: clinic ? clinic.hours : '',
     map_url: clinic ? clinic.map_url : '',
   })
+  const [tr, setTr] = useState({
+    kk: { name: '', address: '', hours: '', ...((clinic && clinic.translations && clinic.translations.kk) || {}) },
+    en: { name: '', address: '', hours: '', ...((clinic && clinic.translations && clinic.translations.en) || {}) },
+  })
   const [error, setError] = useState('')
 
   function save(event) {
     event.preventDefault()
     setError('')
+    const body = { ...form, translations: tr }
     const request = clinic
-      ? api.patch(`/staff/manage/clinics/${clinic.id}/`, form, staffHeaders())
-      : api.post('/staff/manage/clinics/', form, staffHeaders())
+      ? api.patch(`/staff/manage/clinics/${clinic.id}/`, body, staffHeaders())
+      : api.post('/staff/manage/clinics/', body, staffHeaders())
     request.then((response) => onSaved(response.data)).catch((err) => setError(getErrorText(err)))
   }
 
@@ -53,6 +58,19 @@ function ClinicForm({ clinic, onSaved, onCancel }) {
           {label}
           <input className="input mt-1" value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
         </label>
+      ))}
+      {[['kk', 'Қазақша'], ['en', 'English']].map(([code, title]) => (
+        <fieldset key={code} className="rounded-xl border border-slate-200 p-3 sm:col-span-2">
+          <legend className="px-1 text-sm font-medium text-slate-700">{title}</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {[['name', t('c.name')], ['address', t('c.address')], ['hours', t('c.hours')]].map(([key, label]) => (
+              <label key={key} className={`text-sm text-slate-600 ${key === 'name' || key === 'hours' ? 'sm:col-span-2' : ''}`}>
+                {label}
+                <input className="input mt-1" value={tr[code][key]} onChange={(e) => setTr({ ...tr, [code]: { ...tr[code], [key]: e.target.value } })} />
+              </label>
+            ))}
+          </div>
+        </fieldset>
       ))}
       {error && <p className="text-sm text-red-600 sm:col-span-2">{error}</p>}
       <div className="flex gap-2 sm:col-span-2">

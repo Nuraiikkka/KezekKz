@@ -20,7 +20,7 @@ import Stats from './pages/Stats.jsx'
 import Track from './pages/Track.jsx'
 
 export default function App() {
-  const { t } = useLang()
+  const { t, lang } = useLang()
   const { pathname } = useLocation()
   const staffArea = pathname.startsWith('/staff') || pathname === '/qr'
 
@@ -43,7 +43,7 @@ export default function App() {
     <div className="min-h-screen">
       {staffArea ? <StaffHeader /> : <Header />}
       <main className={`mx-auto px-4 py-6 ${staffArea ? "max-w-5xl" : "max-w-3xl"}`}>
-        <Routes>
+        <Routes key={staffArea ? 'staff' : lang}>
           <Route path="/" element={<Home />} />
           <Route path="/clinics/:slug/questions" element={<Questions />} />
           <Route path="/clinics/:slug/booking" element={<Booking />} />

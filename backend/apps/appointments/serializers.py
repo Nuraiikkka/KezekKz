@@ -146,13 +146,13 @@ class PaymentSerializer(serializers.ModelSerializer):
 
 
 class AppointmentSerializer(serializers.ModelSerializer):
-    clinic = serializers.CharField(source="doctor.clinic.name")
-    doctor = serializers.CharField(source="doctor.full_name")
+    clinic = serializers.CharField(source="doctor.clinic.display_name")
+    doctor = serializers.CharField(source="doctor.display_name")
     room = serializers.CharField(source="doctor.room")
     specialty = serializers.CharField(source="doctor.specialty.name")
     specialty_code = serializers.CharField(source="doctor.specialty.code")
     clinic_slug = serializers.CharField(source="doctor.clinic.slug")
-    clinic_address = serializers.CharField(source="doctor.clinic.address")
+    clinic_address = serializers.CharField(source="doctor.clinic.display_address")
     slot_start = serializers.DateTimeField(source="slot.start")
     first_name = serializers.SerializerMethodField()
     queue = serializers.SerializerMethodField()
@@ -238,7 +238,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
             return None
         return {
             "slot_start": slot.start,
-            "doctor": slot.doctor.full_name,
+            "doctor": slot.doctor.display_name,
             "room": slot.doctor.room,
             "minutes_left": max(0, 10 - int((timezone.now() - appointment.offered_at).total_seconds() // 60)),
         }

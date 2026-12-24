@@ -44,7 +44,7 @@ def time_ok(value):
 class ClinicStaffSerializer(serializers.ModelSerializer):
     class Meta:
         model = Clinic
-        fields = ["id", "name", "slug", "address", "phone", "hours", "map_url", "is_active"]
+        fields = ["id", "name", "slug", "address", "phone", "hours", "map_url", "is_active", "translations"]
         read_only_fields = ["slug"]
 
 
@@ -117,7 +117,7 @@ class DoctorStaffSerializer(serializers.ModelSerializer):
         model = Doctor
         fields = [
             "id", "clinic", "specialty", "specialty_name", "full_name", "room", "is_active", "delay_minutes",
-            "work_start", "work_end", "break_start", "break_end", "work_days", "schedule", "photo_url",
+            "work_start", "work_end", "break_start", "break_end", "work_days", "schedule", "photo_url", "translations",
         ]
         read_only_fields = ["delay_minutes"]
 

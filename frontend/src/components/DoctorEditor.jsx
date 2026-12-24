@@ -51,6 +51,10 @@ export default function DoctorEditor({ doctor, clinicId, specialties, onSaved, o
     specialty: doctor ? String(doctor.specialty) : specialties[0] ? String(specialties[0].id) : '',
     room: doctor ? doctor.room : '',
   })
+  const [names, setNames] = useState({
+    kk: (doctor && doctor.translations && doctor.translations.kk && doctor.translations.kk.full_name) || '',
+    en: (doctor && doctor.translations && doctor.translations.en && doctor.translations.en.full_name) || '',
+  })
   const [days, setDays] = useState(() => buildDays(doctor))
   const [current, setCurrent] = useState(doctor)
   const [error, setError] = useState('')
@@ -84,7 +88,7 @@ export default function DoctorEditor({ doctor, clinicId, specialties, onSaved, o
         break_start: day.has_break ? day.break_start : null,
         break_end: day.has_break ? day.break_end : null,
       }))
-    const body = { clinic: clinicId, specialty: Number(form.specialty), full_name: form.full_name.trim(), room: form.room.trim(), schedule }
+    const body = { clinic: clinicId, specialty: Number(form.specialty), full_name: form.full_name.trim(), room: form.room.trim(), schedule, translations: { kk: { full_name: names.kk.trim() }, en: { full_name: names.en.trim() } } }
     const request = isNew
       ? api.post('/staff/manage/doctors/', body, staffHeaders())
       : api.patch(`/staff/manage/doctors/${doctor.id}/`, body, staffHeaders())
@@ -116,6 +120,14 @@ export default function DoctorEditor({ doctor, clinicId, specialties, onSaved, o
         <label className="text-sm text-slate-600 sm:col-span-2">
           {t('c.fullname')}
           <input className="input mt-1" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
+        </label>
+        <label className="text-sm text-slate-600">
+          {t('c.fullname')} · Қазақша
+          <input className="input mt-1" value={names.kk} onChange={(e) => setNames({ ...names, kk: e.target.value })} />
+        </label>
+        <label className="text-sm text-slate-600">
+          {t('c.fullname')} · English
+          <input className="input mt-1" value={names.en} onChange={(e) => setNames({ ...names, en: e.target.value })} />
         </label>
         <label className="text-sm text-slate-600">
           {t('c.specialty')}

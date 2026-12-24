@@ -170,7 +170,7 @@ class BoardView(APIView):
             sensitive = doctor.specialty.code in SENSITIVE_SPECIALTIES
             rows.append(
                 {
-                    "doctor": "" if sensitive else doctor.full_name,
+                    "doctor": "" if sensitive else doctor.display_name,
                     "specialty": "" if sensitive else doctor.specialty.name,
                     "specialty_code": "" if sensitive else doctor.specialty.code,
                     "sensitive": sensitive,
@@ -296,7 +296,7 @@ class StaffStatsView(APIView):
             avg_rating = done.filter(rating__isnull=False).aggregate(avg=Avg("rating"))["avg"]
             by_doctor.append(
                 {
-                    "doctor": doctor.full_name,
+                    "doctor": doctor.display_name,
                     "specialty": doctor.specialty.name,
                     "completed": done.count(),
                     "visit_minutes": visit_minutes,
@@ -315,7 +315,7 @@ class StaffStatsView(APIView):
         for item in paid:
             methods[item.method] = methods.get(item.method, 0) + item.amount
         comments = [
-            {"rating": item.rating, "comment": item.rating_comment, "doctor": item.doctor.full_name}
+            {"rating": item.rating, "comment": item.rating_comment, "doctor": item.doctor.display_name}
             for item in appointments.exclude(rating_comment="").order_by("-finished_at")[:5]
         ]
 
@@ -468,7 +468,7 @@ class RecommendView(APIView):
             rows.append(
                 {
                     "doctor_id": doctor.id,
-                    "doctor": doctor.full_name,
+                    "doctor": doctor.display_name,
                     "photo_url": f"/api/doctors/{doctor.id}/photo/?v={int(doctor.photo_updated.timestamp())}" if doctor.photo_updated else "",
                     "room": doctor.room,
                     "delay_minutes": doctor.delay_minutes,
