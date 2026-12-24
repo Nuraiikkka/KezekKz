@@ -91,3 +91,25 @@ class WalkInTests(BaseTest):
         self.login()
         response = self.client.post("/api/staff/walk-in/", {"doctor": self.doctor.id, "full_name": "W"}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class RescheduleTests(BaseTest):
+    def test_move_to_other_slot_frees_old_one(self):
+        self.assertEqual(self.book(self.slots[0]).status_code, 201)
+        appointment = Appointment.objects.get()
+        detail = self.client.get(f"/api/appointments/{appointment.token}/").json()
+        self.assertEqual(detail["slot_id"], self.slots[0].id)
+        response = self.client.post(f"/api/appointments/{appointment.token}/move/", {"slot_id": self.slots[2].id}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["slot_id"], self.slots[2].id)
+        self.slots[0].refresh_from_db()
+        self.slots[2].refresh_from_db()
+        self.assertFalse(self.slots[0].is_booked)
+        self.assertTrue(self.slots[2].is_booked)
+
+    def test_cannot_move_to_taken_slot(self):
+        self.book(self.slots[0])
+        self.book(self.slots[1], phone="+77019998877")
+        appointment = Appointment.objects.get(slot=self.slots[0])
+        response = self.client.post(f"/api/appointments/{appointment.token}/move/", {"slot_id": self.slots[1].id}, format="json")
+        self.assertEqual(response.status_code, 400)

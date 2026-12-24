@@ -6,6 +6,7 @@ import BackLink from '../components/BackLink.jsx'
 import LeaveTime from '../components/LeaveTime.jsx'
 import DelayChoice from '../components/DelayChoice.jsx'
 import EmptyState from '../components/EmptyState.jsx'
+import Reschedule from '../components/Reschedule.jsx'
 import Pay from '../components/Pay.jsx'
 import PinCard from '../components/PinCard.jsx'
 import { useLang } from '../i18n.jsx'
@@ -395,6 +396,7 @@ export default function Track() {
             {t('t.calendar')}
           </button>
         )}
+        <Reschedule appointment={appointment} token={token} onMoved={setAppointment} />
         {appointment.status === 'booked' && (
           <button onClick={cancel} className="btn-light border-red-200 text-red-600">
             {t('t.cancel')}

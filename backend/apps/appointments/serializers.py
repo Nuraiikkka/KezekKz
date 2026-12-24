@@ -155,6 +155,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
     clinic_slug = serializers.CharField(source="doctor.clinic.slug")
     clinic_address = serializers.CharField(source="doctor.clinic.display_address")
     slot_start = serializers.DateTimeField(source="slot.start")
+    slot_id = serializers.IntegerField(read_only=True)
     first_name = serializers.SerializerMethodField()
     queue = serializers.SerializerMethodField()
     price = serializers.SerializerMethodField()
@@ -197,6 +198,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
             "clinic_slug",
             "clinic_address",
             "slot_start",
+            "slot_id",
             "first_name",
             "queue",
         ]
