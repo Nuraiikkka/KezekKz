@@ -40,7 +40,7 @@ def get_visit_minutes(doctor):
 
 def get_queue_info(appointment):
     if appointment.status not in ACTIVE_STATUSES:
-        return {"position": None, "people_ahead": 0, "wait_minutes": None, "visit_minutes": None, "real_data": False}
+        return {"position": None, "people_ahead": 0, "wait_minutes": None, "visit_minutes": None, "real_data": False, "is_today": False}
 
     day = timezone.localdate(appointment.slot.start)
     people_ahead = 0
@@ -58,6 +58,7 @@ def get_queue_info(appointment):
         "wait_minutes": wait,
         "visit_minutes": visit_minutes,
         "real_data": real_data,
+        "is_today": day == timezone.localdate(),
     }
 
 

@@ -1,0 +1,52 @@
+from datetime import timedelta
+
+from django.contrib.auth.models import User
+from django.utils import timezone
+from rest_framework.authtoken.models import Token
+
+from apps.appointments.models import Appointment
+from apps.appointments.queue import get_queue_info
+from apps.appointments.tests import BaseTest
+
+
+class FutureVisitTests(BaseTest):
+    def book_in_days(self, days):
+        self.slots[0].start += timedelta(days=days)
+        self.slots[0].end += timedelta(days=days)
+        self.slots[0].save()
+        self.assertEqual(self.book(self.slots[0]).status_code, 201)
+        return Appointment.objects.get()
+
+    def login(self):
+        user = User.objects.create_user("reception", password="x", is_staff=True)
+        token = Token.objects.create(user=user)
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + token.key)
+
+    def test_future_visit_is_not_today(self):
+        appointment = self.book_in_days(3)
+        self.assertFalse(get_queue_info(appointment)["is_today"])
+
+    def test_staff_cannot_start_future_visit(self):
+        appointment = self.book_in_days(3)
+        self.login()
+        for status in ("in_progress", "completed"):
+            response = self.client.patch(f"/api/staff/appointments/{appointment.id}/", {"status": status})
+            self.assertEqual(response.status_code, 400)
+        appointment.refresh_from_db()
+        self.assertEqual(appointment.status, "booked")
+
+    def test_staff_can_start_today_visit(self):
+        self.slots[0].start = timezone.now() + timedelta(minutes=1)
+        self.slots[0].end = self.slots[0].start + timedelta(minutes=15)
+        self.slots[0].save()
+        self.assertEqual(self.book(self.slots[0]).status_code, 201)
+        appointment = Appointment.objects.get()
+        self.login()
+        response = self.client.patch(f"/api/staff/appointments/{appointment.id}/", {"status": "in_progress"})
+        self.assertEqual(response.status_code, 200)
+
+    def test_checkin_message_follows_language(self):
+        appointment = self.book_in_days(3)
+        response = self.client.post(f"/api/appointments/{appointment.token}/arrive/", HTTP_ACCEPT_LANGUAGE="ru")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Отметиться", response.data["status"][0])

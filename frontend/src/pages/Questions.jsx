@@ -29,6 +29,7 @@ export default function Questions() {
   const [agreed, setAgreed] = useState(false)
   const [error, setError] = useState('')
   const [missing, setMissing] = useState(false)
+  const [proceed, setProceed] = useState(false)
 
   useEffect(() => {
     api
@@ -84,6 +85,7 @@ export default function Questions() {
     const next = { ...answers, [key]: newValue }
     if (key === 'preferred_specialty') next.symptoms = []
     setAnswers(next)
+    if (key === 'red_flags') setProceed(false)
   }
 
   function toggle(option) {
@@ -180,8 +182,14 @@ export default function Questions() {
             {question.key === 'symptoms' && <p className="mb-3 text-sm text-slate-500">{t('q.sym_hint')}</p>}
             {question.key === 'red_flags' && <p className="mb-3 text-sm text-slate-500">{t('q.red_hint')}</p>}
             {question.key === 'red_flags' && redFlagChosen && (
-              <div role="alert" className="mb-3 rounded-xl bg-red-600 p-3 font-medium text-white">
-                {t('b.emergency')}
+              <div role="alert" className="mb-3 rounded-2xl bg-red-600 p-4 text-white">
+                <p className="font-medium">{t('b.emergency')}</p>
+                <a
+                  href="tel:103"
+                  className="mt-3 flex min-h-14 items-center justify-center rounded-xl bg-white px-6 py-3 text-2xl font-bold text-red-700"
+                >
+                  {t('q.call103')}
+                </a>
               </div>
             )}
             {options.map((option) => (
@@ -256,7 +264,11 @@ export default function Questions() {
         <button onClick={back} className="btn-light">
           {step === 0 ? t('q.home') : t('back')}
         </button>
-        {isLast ? (
+        {question.key === 'red_flags' && redFlagChosen && !proceed ? (
+          <button onClick={() => setProceed(true)} className="btn-light text-sm">
+            {t('q.proceed')}
+          </button>
+        ) : isLast ? (
           <button disabled={!canGo || !agreed} onClick={send} className="btn">
             {t('q.send')}
           </button>

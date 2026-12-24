@@ -12,6 +12,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.clinics.lang import current_lang
 from apps.clinics.models import Clinic, Doctor, TimeSlot
 
 from .models import ACTIVE_STATUSES, PAYABLE_STATUSES, Appointment, Patient, Payment, TelegramLogin
@@ -145,7 +146,12 @@ class AppointmentArriveView(APIView):
         if appointment.status != "booked":
             return Response({"status": ["Only booked appointments can be checked in."]}, status=400)
         if appointment.slot.start - timezone.now() > timedelta(minutes=60):
-            return Response({"status": ["You can check in 60 minutes before your time."]}, status=400)
+            texts = {
+                "ru": "Отметиться можно за 60 минут до приёма.",
+                "kk": "Қабылдауға 60 минут қалғанда белгілеуге болады.",
+                "en": "You can check in 60 minutes before your time.",
+            }
+            return Response({"status": [texts[current_lang()]]}, status=400)
 
         appointment.status = "checked_in"
         appointment.patient_confirmed = True
@@ -598,6 +604,13 @@ class StaffAppointmentUpdateView(APIView):
             return Response({"final_price": ["Set the price after the visit is completed."]}, status=400)
         if new_price is not None and Payment.objects.filter(appointment=appointment).exists():
             return Response({"final_price": ["This visit is already paid."]}, status=400)
+        if new_status in ("in_progress", "completed") and appointment.slot.start - timezone.now() > timedelta(hours=12):
+            texts = {
+                "ru": "Приём назначен на другой день, начать его сейчас нельзя.",
+                "kk": "Қабылдау басқа күнге тағайындалған, қазір бастауға болмайды.",
+                "en": "This visit is booked for a later day and cannot be started now.",
+            }
+            return Response({"status": [texts[current_lang()]]}, status=400)
         appointment = serializer.save()
 
         now = timezone.now()

@@ -72,9 +72,11 @@ export default function Home() {
               <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{t('home.about')}</div>
               <div className="text-lg font-semibold">{clinic.name}</div>
             </div>
-            <Link to={`/clinics/${clinic.slug}/questions`} className="btn shrink-0">
-              {t('home.start')}
-            </Link>
+            {clinics.length > 1 && (
+              <Link to={`/clinics/${clinic.slug}/questions`} className="btn shrink-0">
+                {t('home.start')}
+              </Link>
+            )}
           </div>
           <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
             <div>

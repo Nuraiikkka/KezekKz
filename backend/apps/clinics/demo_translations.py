@@ -1,6 +1,9 @@
+HOURS_RU = "Пн–Сб 08:00–20:00, у каждого врача свой график"
+OLD_HOURS_RU = "Пн–Сб 09:00–18:00, перерыв 13:00–14:00"
+
 CLINIC = {
-    "kk": {"name": "«Кезек» клиникасы", "address": "Алматы, Абай даңғылы, 10", "hours": "Дс–Сб 09:00–18:00, үзіліс 13:00–14:00"},
-    "en": {"name": "Kezek Clinic", "address": "10 Abay Ave, Almaty", "hours": "Mon–Sat 09:00–18:00, break 13:00–14:00"},
+    "kk": {"name": "«Кезек» клиникасы", "address": "Алматы, Абай даңғылы, 10", "hours": "Дс–Сб 08:00–20:00, әр дәрігердің өз кестесі бар"},
+    "en": {"name": "Kezek Clinic", "address": "10 Abay Ave, Almaty", "hours": "Mon–Sat 08:00–20:00, each doctor has own hours"},
 }
 
 DOCTORS = {

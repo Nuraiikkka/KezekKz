@@ -7,7 +7,6 @@ export default function NeedsForm({ value, onChange }) {
   const { t } = useLang()
   return (
     <fieldset className="card mt-4">
-      <legend className="sr-only">{t('need.title')}</legend>
       <h2 className="mb-1 text-lg font-semibold">{t('need.title')}</h2>
       <p className="mb-3 text-sm text-slate-500">{t('need.hint')}</p>
       {FLAGS.map((flag) => (

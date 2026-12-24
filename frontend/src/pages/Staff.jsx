@@ -409,7 +409,7 @@ function Dashboard({ onLogout }) {
                   {t('s.confirmurg')}
                 </button>
               )}
-              {STATUS_BUTTONS.map((status) => (
+              {!['completed', 'cancelled', 'no_show'].includes(item.status) && STATUS_BUTTONS.map((status) => (
                 <button key={status} onClick={() => update(item.id, { status })} className="btn-light px-3 py-1 text-sm">
                   {t('act.' + status)}
                 </button>

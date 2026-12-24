@@ -34,6 +34,22 @@ def day_rules(doctor):
     return {day: (doctor.work_start, doctor.work_end, doctor.break_start, doctor.break_end) for day in doctor.work_day_numbers()}
 
 
+def purge_invalid_slots(doctor, rules, time_off, now):
+    removed = 0
+    for slot in doctor.slots.filter(is_booked=False, start__gt=now):
+        local = timezone.localtime(slot.start)
+        rule = rules.get(local.weekday())
+        start_min = local.hour * 60 + local.minute
+        end_min = start_min + int((slot.end - slot.start).total_seconds() // 60)
+        ok = rule is not None and start_min >= _minutes(rule[0]) and end_min <= _minutes(rule[1])
+        if ok and _blocked(rule[2], rule[3], local.date(), start_min, end_min, time_off):
+            ok = False
+        if not ok:
+            slot.delete()
+            removed += 1
+    return removed
+
+
 def ensure_slots(doctor, days=SLOT_DAYS):
     if not doctor.is_active or not doctor.specialty.is_active or not doctor.clinic.is_active:
         return 0
@@ -44,6 +60,7 @@ def ensure_slots(doctor, days=SLOT_DAYS):
     now = timezone.now()
     rules = day_rules(doctor)
     time_off = list(doctor.time_off.filter(date_to__gte=today))
+    purge_invalid_slots(doctor, rules, time_off, now)
     known = set(doctor.slots.filter(start__gte=now - timedelta(days=1)).values_list("start", flat=True))
     new_slots = []
     for offset in range(days):

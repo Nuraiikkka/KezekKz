@@ -137,6 +137,7 @@ class QueueInfoSerializer(serializers.Serializer):
     wait_minutes = serializers.IntegerField(allow_null=True)
     visit_minutes = serializers.IntegerField(allow_null=True)
     real_data = serializers.BooleanField()
+    is_today = serializers.BooleanField()
 
 
 class PaymentSerializer(serializers.ModelSerializer):

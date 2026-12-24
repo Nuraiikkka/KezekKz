@@ -164,7 +164,12 @@ export default function Booking() {
       <Steps current={1} />
 
       {intake.call_103 && (
-        <div className="mb-4 rounded-2xl bg-red-600 p-4 font-medium text-white">{t('b.emergency')}</div>
+        <div className="mb-4 rounded-2xl bg-red-600 p-4 text-white">
+          <p className="font-medium">{t('b.emergency')}</p>
+          <a href="tel:103" className="mt-3 flex min-h-14 items-center justify-center rounded-xl bg-white px-6 py-3 text-2xl font-bold text-red-700">
+            {t('q.call103')}
+          </a>
+        </div>
       )}
 
       <div className="card">
@@ -178,7 +183,10 @@ export default function Booking() {
             <li key={reason}>{reasonText(reason)}</li>
           ))}
         </ul>
-        <p className="mt-3 text-sm text-slate-600">{t('p.doctorprice')}</p>
+        <p className="mt-3 text-sm text-slate-600">
+          {intake.specialty.price ? `${t('p.from')} ${intake.specialty.price.toLocaleString('ru-RU')} ₸. ` : ''}
+          {t('p.doctorprice')}
+        </p>
         <p className="mt-2 text-xs text-slate-500">{t('b.only')}</p>
       </div>
 
@@ -205,8 +213,10 @@ export default function Booking() {
                   {fast.doctor} · {t('t.room')} {fast.room}
                 </div>
                 <div className="text-slate-600">
-                  {t('fast.ready')}: {new Date(fast.slot_start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })} (
-                  {t('fast.in')} {fast.ready_in_minutes} {t('t.min')})
+                  {t('fast.ready')}:{' '}
+                  {fast.ready_in_minutes >= 720
+                    ? new Date(fast.slot_start).toLocaleString(locale, { weekday: 'long', hour: '2-digit', minute: '2-digit', hour12: false })
+                    : `${new Date(fast.slot_start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })} (${t('fast.in')} ${fast.ready_in_minutes} ${t('t.min')})`}
                 </div>
                 {fast.real_data && <div className="text-xs text-slate-500">{t('fast.real')}</div>}
                 </div>

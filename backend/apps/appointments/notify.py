@@ -12,8 +12,9 @@ def notify_queue(doctor, day=None):
         if not chat_id or appointment.notified_soon or appointment.status != "booked":
             continue
 
-        position = get_queue_info(appointment)["position"]
-        if position is not None and position <= 2:
+        info = get_queue_info(appointment)
+        position = info["position"]
+        if info["is_today"] and position is not None and position <= 2:
             text = (
                 f"Скоро ваша очередь (№{appointment.queue_number}, кабинет {appointment.doctor.room}). "
                 f"Подойдите к клинике.\n{telegram.track_link(appointment)}"

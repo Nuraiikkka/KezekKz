@@ -6,7 +6,7 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from apps.clinics.demo_schedules import DEMO_SCHEDULES, expand
-from apps.clinics.demo_translations import clinic_translations, doctor_translations
+from apps.clinics.demo_translations import HOURS_RU, clinic_translations, doctor_translations
 from apps.clinics.models import Clinic, Doctor, DoctorDay, Specialty, StaffProfile
 from apps.clinics.schedule import ensure_slots
 from apps.clinics.templates import SPECIALTY_TEMPLATES
@@ -76,7 +76,7 @@ class Command(BaseCommand):
                 "name": "Клиника «Кезек»",
                 "address": "Алматы, пр. Абая, 10",
                 "phone": "+7 727 123 45 67",
-                "hours": "Пн–Сб 09:00–18:00, перерыв 13:00–14:00",
+                "hours": HOURS_RU,
                 "map_url": "https://2gis.kz/almaty/search/Абая 10",
                 "translations": clinic_translations(),
             },

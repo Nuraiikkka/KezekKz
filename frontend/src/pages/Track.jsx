@@ -46,7 +46,7 @@ export default function Track() {
   }, [token])
 
   const almostTurn = Boolean(
-    appointment && appointment.status === 'booked' && appointment.queue.position && appointment.queue.position <= 2,
+    appointment && appointment.status === 'booked' && appointment.queue.is_today && appointment.queue.position && appointment.queue.position <= 2,
   )
 
   useEffect(() => {
@@ -177,7 +177,13 @@ export default function Track() {
           </div>
         )}
 
-        {queue.position && (
+        {queue.position && !queue.is_today && (
+          <p className="mt-5 rounded-xl bg-brand-50 p-3 text-lg font-semibold text-brand-700">
+            {new Date(appointment.slot_start).toLocaleString(locale, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: false })}
+          </p>
+        )}
+
+        {queue.position && queue.is_today && (
           <div className="mt-5 grid grid-cols-2 gap-3">
             <div className="rounded-xl bg-brand-50 p-3">
               <div className="text-xs text-slate-500">{t('t.position')}</div>
