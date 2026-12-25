@@ -84,14 +84,21 @@ class AppointmentMoveView(APIView):
         serializer = MoveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         new_slot = TimeSlot.objects.filter(id=serializer.validated_data["slot_id"]).first()
+        texts = {
+            "missing": {"ru": "Время не найдено.", "kk": "Уақыт табылмады.", "en": "Slot not found."},
+            "same": {"ru": "Это ваше текущее время.", "kk": "Бұл сіздің қазіргі уақытыңыз.", "en": "This is your current time."},
+            "taken": {"ru": "Это время уже занято. Выберите другое.", "kk": "Бұл уақыт бос емес. Басқасын таңдаңыз.", "en": "This slot is not free anymore."},
+            "other": {"ru": "Это время у другого специалиста.", "kk": "Бұл уақыт басқа маманға тиесілі.", "en": "This slot is for another specialist."},
+        }
+        lang = current_lang()
         if new_slot is None:
-            return Response({"slot_id": ["Slot not found."]}, status=400)
+            return Response({"slot_id": [texts["missing"][lang]]}, status=400)
         if new_slot.id == appointment.slot_id:
-            return Response({"slot_id": ["This is your current time."]}, status=400)
+            return Response({"slot_id": [texts["same"][lang]]}, status=400)
         if new_slot.is_booked or new_slot.start < timezone.now():
-            return Response({"slot_id": ["This slot is not free anymore."]}, status=400)
+            return Response({"slot_id": [texts["taken"][lang]]}, status=400)
         if new_slot.doctor.clinic_id != appointment.doctor.clinic_id or new_slot.doctor.specialty.code != appointment.doctor.specialty.code:
-            return Response({"slot_id": ["This slot is for another specialist."]}, status=400)
+            return Response({"slot_id": [texts["other"][lang]]}, status=400)
 
         old_slot = appointment.slot
         old_doctor = appointment.doctor

@@ -45,6 +45,7 @@ export default function Booking() {
   const [specialties, setSpecialties] = useState([])
   const [specialtyCode, setSpecialtyCode] = useState(intake ? intake.specialty.code : '')
   const [slots, setSlots] = useState([])
+  const [slotsReady, setSlotsReady] = useState(false)
   const [slotId, setSlotId] = useState(null)
   const [day, setDay] = useState('')
   const [showAll, setShowAll] = useState(intake ? intake.earliest_slot : true)
@@ -79,7 +80,9 @@ export default function Booking() {
 
   useEffect(() => {
     if (!specialtyCode) return
+    setSlotsReady(false)
     api.get(`/clinics/${slug}/slots/?specialty=${specialtyCode}`).then((response) => {
+      setSlotsReady(true)
       setSlots(response.data)
       if (intake.earliest_slot && response.data.length > 0) {
         setSlotId(response.data[0].id)
@@ -290,7 +293,7 @@ export default function Booking() {
             </button>
           ))}
         </div>
-        {visibleSlots.length === 0 && <p className="mt-2 text-sm text-slate-500">{t('b.none')}</p>}
+        {visibleSlots.length === 0 && <p className="mt-2 text-sm text-slate-500">{slotsReady ? t('b.none') : t('loading')}</p>}
       </div>
 
       <div className="card mt-4">
