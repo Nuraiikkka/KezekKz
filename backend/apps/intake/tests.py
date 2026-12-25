@@ -66,7 +66,7 @@ class IntakeApiTests(APITestCase):
     def test_get_questions(self):
         response = self.client.get("/api/intake/questions/")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.data), 9)
+        self.assertEqual(len(response.data), 10)
 
     def test_send_answers(self):
         response = self.send(make_answers(red_flags=["chest_pain"]))
@@ -102,7 +102,7 @@ class IntakeApiTests(APITestCase):
 
     def test_questions_use_the_specialties_of_the_clinic(self):
         response = self.client.get("/api/intake/questions/?clinic=test")
-        options = [item["value"] for item in response.data[1]["options"]]
+        options = [item["value"] for item in response.data[2]["options"]]
         self.assertEqual(options, ["not_sure", "general_practitioner", "cardiologist"])
 
     def test_chest_pain_alone_shows_the_103_warning(self):

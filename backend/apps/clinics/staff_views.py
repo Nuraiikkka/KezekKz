@@ -248,7 +248,7 @@ class StaffMeView(APIView):
     @extend_schema(responses=dict)
     def get(self, request):
         profile = getattr(request.user, "staff_profile", None)
-        return Response({"username": request.user.username, "role": role_of(request.user), "full_name": profile.full_name if profile else ""})
+        return Response({"username": request.user.username, "role": role_of(request.user), "full_name": profile.full_name if profile else "", "doctor": profile.doctor_id if profile else None})
 
 
 class ClinicManageView(APIView):
@@ -476,6 +476,7 @@ class AccountSerializer(serializers.Serializer):
     id = serializers.IntegerField(read_only=True)
     username = serializers.CharField(max_length=150)
     role = serializers.ChoiceField(choices=[r for r, _ in STAFF_ROLES])
+    doctor = serializers.IntegerField(required=False, allow_null=True)
     full_name = serializers.CharField(max_length=200, required=False, allow_blank=True)
     is_active = serializers.BooleanField(required=False)
     password = serializers.CharField(write_only=True, required=False, min_length=8)
@@ -483,7 +484,14 @@ class AccountSerializer(serializers.Serializer):
 
 def account_data(user):
     profile = getattr(user, "staff_profile", None)
-    return {"id": user.id, "username": user.username, "role": role_of(user), "full_name": profile.full_name if profile else "", "is_active": user.is_active}
+    return {
+        "id": user.id,
+        "username": user.username,
+        "role": role_of(user),
+        "full_name": profile.full_name if profile else "",
+        "is_active": user.is_active,
+        "doctor": profile.doctor_id if profile else None,
+    }
 
 
 def other_admins(excluding):
@@ -507,7 +515,13 @@ class AccountsView(APIView):
         if User.objects.filter(username__iexact=data["username"]).exists():
             return Response({"username": ["This username is already used."]}, status=400)
         user = User.objects.create_user(username=data["username"], password=data["password"], is_staff=True)
-        StaffProfile.objects.create(user=user, role=data["role"], full_name=data.get("full_name", ""))
+        doctor = None
+        if data["role"] == "doctor":
+            doctor = Doctor.objects.filter(id=data.get("doctor")).first()
+            if doctor is None:
+                user.delete()
+                return Response({"doctor": ["Choose the doctor for this account."]}, status=400)
+        StaffProfile.objects.create(user=user, role=data["role"], full_name=data.get("full_name", ""), doctor=doctor)
         return Response(account_data(user), status=201)
 
 
@@ -528,6 +542,10 @@ class AccountDetailView(APIView):
             profile.role = data["role"]
         if "full_name" in data:
             profile.full_name = data["full_name"]
+        if "doctor" in data:
+            profile.doctor = Doctor.objects.filter(id=data["doctor"]).first() if data["doctor"] else None
+        if profile.role == "doctor" and profile.doctor_id is None:
+            return Response({"doctor": ["Choose the doctor for this account."]}, status=400)
         profile.save()
         if "is_active" in data:
             user.is_active = data["is_active"]

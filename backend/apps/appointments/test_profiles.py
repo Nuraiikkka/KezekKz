@@ -73,7 +73,7 @@ class StaffCardTests(SmartFeaturesBase):
     def test_staff_sees_the_whole_card_and_adds_records(self):
         token = self.book(self.slots[0]).data["token"]
         patient = Patient.objects.get()
-        self.staff()
+        self.staff("doctor")
 
         found = self.client.get("/api/staff/patients/?q=Aru")
         self.assertEqual(len(found.data), 1)
@@ -109,7 +109,7 @@ class StaffCardTests(SmartFeaturesBase):
         first = self.book(self.slots[0], phone="+77010000001").data["token"]
         self.book(self.slots[1], phone="+77010000002")
         other = Patient.objects.get(phone="+77010000002")
-        self.staff()
+        self.staff("doctor")
         result = self.client.post(
             f"/api/staff/patients/{other.id}/records/",
             {"title": "x", "appointment": Appointment.objects.get(token=first).id},

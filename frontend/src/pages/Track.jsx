@@ -47,7 +47,10 @@ export default function Track() {
   }, [token])
 
   const almostTurn = Boolean(
-    appointment && appointment.status === 'booked' && appointment.queue.is_today && appointment.queue.position && appointment.queue.position <= 2,
+    appointment && appointment.status === 'booked' && appointment.queue.is_today &&
+      appointment.queue.position &&
+      appointment.queue.position <= 2 &&
+      new Date(appointment.slot_start).getTime() - Date.now() <= 45 * 60000,
   )
 
   useEffect(() => {
@@ -143,6 +146,7 @@ export default function Track() {
   const queue = appointment.queue
   const step = FLOW.indexOf(appointment.status)
   const finished = ['cancelled', 'no_show'].includes(appointment.status)
+  const showNumber = ['booked', 'checked_in', 'in_progress'].includes(appointment.status) && queue.is_today
 
   return (
     <div>
@@ -155,9 +159,9 @@ export default function Track() {
 
       <div className="card text-center">
         <p className="text-sm text-slate-500">
-          {t('t.hello')}, {appointment.first_name}! {t('t.number')}
+          {t('t.hello')}, {appointment.first_name}!{showNumber ? ` ${t('t.number')}` : ''}
         </p>
-        <p className="text-7xl font-bold text-brand-700">{appointment.queue_number}</p>
+        {showNumber && <p className="text-7xl font-bold text-brand-700">{appointment.queue_number}</p>}
         <div className="mt-2 flex justify-center gap-2">
           <StatusBadge status={appointment.status} />
           <UrgencyBadge urgency={appointment.urgency} />
@@ -234,7 +238,7 @@ export default function Track() {
           </p>
         )}
         <p>
-          <span className="text-slate-500">{t('t.time')}:</span> {new Date(appointment.slot_start).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', hour12: false })}
+          <span className="text-slate-500">{t('t.time')}:</span> {new Date(appointment.slot_start).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', hour12: false })} ({t('tz.short')})
         </p>
         <p>
           <span className="text-slate-500">{t('p.priceshort')}:</span>{' '}

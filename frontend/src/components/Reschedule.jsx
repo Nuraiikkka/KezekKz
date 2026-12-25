@@ -72,7 +72,7 @@ export default function Reschedule({ appointment, token, onMoved }) {
             onClick={() => setDay(key)}
             className={`rounded-full px-3 py-1 text-sm ${day === key ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
           >
-            {new Date(key + 'T12:00:00').toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })}
+            {new Date(key + 'T12:00:00+05:00').toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })}
           </button>
         ))}
       </div>

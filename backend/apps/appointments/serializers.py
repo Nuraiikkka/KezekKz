@@ -1,6 +1,8 @@
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.clinics.lang import current_lang
+
 from apps.clinics.models import TimeSlot
 from apps.intake.models import Intake
 
@@ -14,7 +16,12 @@ def normalize_phone(value):
     if phone.startswith("8"):
         phone = "+7" + phone[1:]
     if len(phone) != 12 or not phone.startswith("+7") or not phone[1:].isdigit():
-        raise serializers.ValidationError("Enter a phone like +77011234567.")
+        texts = {
+            "ru": "Введите телефон в формате +77011234567.",
+            "kk": "Телефонды +77011234567 форматында енгізіңіз.",
+            "en": "Enter a phone like +77011234567.",
+        }
+        raise serializers.ValidationError(texts[current_lang()])
     return phone
 
 
@@ -24,6 +31,17 @@ class PatientInputSerializer(serializers.Serializer):
 
     def validate_phone(self, value):
         return normalize_phone(value)
+
+    def validate_full_name(self, value):
+        value = " ".join(value.split())
+        if len(value) < 2 or "<" in value or ">" in value or not any(ch.isalpha() for ch in value):
+            texts = {
+                "ru": "Введите настоящее имя: буквы, без символов < >.",
+                "kk": "Нақты атыңызды енгізіңіз: әріптер, < > белгілерісіз.",
+                "en": "Enter a real name: letters only, no < > characters.",
+            }
+            raise serializers.ValidationError(texts[current_lang()])
+        return value
 
 
 def age_of(birth_date):
@@ -71,7 +89,12 @@ class BookingSerializer(serializers.Serializer):
         if intake is None:
             raise serializers.ValidationError({"intake_id": "Intake not found."})
         if Appointment.objects.filter(intake=intake).exists():
-            raise serializers.ValidationError({"intake_id": "This intake is already used."})
+            texts = {
+                "ru": "Эта анкета уже использована. Пройдите анкету заново.",
+                "kk": "Бұл сауалнама қолданылып қойған. Сауалнаманы қайта толтырыңыз.",
+                "en": "This questionnaire was already used. Please fill it in again.",
+            }
+            raise serializers.ValidationError({"intake_id": texts[current_lang()], "code": "intake_used"})
 
         slot = TimeSlot.objects.filter(id=data["slot_id"]).first()
         if slot is None:

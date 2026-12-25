@@ -10,6 +10,8 @@ const URGENCY = ['routine', 'priority', 'urgent']
 
 const STATUS_BUTTONS = ['checked_in', 'in_progress', 'completed', 'no_show']
 
+const MAX_PRICE = 500000
+
 function authHeader() {
   return staffHeaders()
 }
@@ -17,13 +19,14 @@ function authHeader() {
 function BillForm({ item, onSet }) {
   const { t } = useLang()
   const [price, setPrice] = useState(String(item.price))
-  const valid = price !== '' && Number(price) >= 0
+  const valid = price !== '' && Number(price) >= 0 && Number(price) <= MAX_PRICE
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-slate-600">{t('s.billprice')}:</span>
       <input
         type="number"
         min="0"
+        max={MAX_PRICE}
         step="500"
         value={price}
         onChange={(event) => setPrice(event.target.value)}
@@ -36,6 +39,38 @@ function BillForm({ item, onSet }) {
   )
 }
 
+
+function HistoryButton({ id }) {
+  const { t, locale } = useLang()
+  const [rows, setRows] = useState(null)
+  function toggle() {
+    if (rows) {
+      setRows(null)
+      return
+    }
+    api
+      .get(`/staff/appointments/${id}/log/`, authHeader())
+      .then((response) => setRows(response.data))
+      .catch(() => setRows([]))
+  }
+  return (
+    <>
+      <button onClick={toggle} className="btn-light px-3 py-1 text-sm">
+        {t('s.history')}
+      </button>
+      {rows && (
+        <div className="basis-full rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+          {rows.length === 0 && <p>{t('s.nohistory')}</p>}
+          {rows.map((row, index) => (
+            <p key={index}>
+              {new Date(row.at).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })} · {row.actor} · {t('log.' + row.action, row.action)} {row.detail}
+            </p>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
 
 function Login({ onLogin }) {
   const { t } = useLang()
@@ -98,7 +133,9 @@ function Dashboard({ onLogout }) {
   const { t, reasonText, locale } = useLang()
   const [doctors, setDoctors] = useState([])
   const [doctorId, setDoctorId] = useState('')
+  const [me, setMe] = useState(null)
   const [walkOpen, setWalkOpen] = useState(false)
+  const [walkError, setWalkError] = useState('')
   const [walk, setWalk] = useState({ full_name: '', phone: '', urgency: 'routine' })
   const [queue, setQueue] = useState([])
   const [delay, setDelay] = useState(0)
@@ -112,9 +149,14 @@ function Dashboard({ onLogout }) {
   const [error, setError] = useState('')
 
   useEffect(() => {
+    api.get('/staff/me/', authHeader()).then((response) => setMe(response.data)).catch(() => setMe({ role: 'admin', doctor: null }))
+  }, [])
+
+  useEffect(() => {
+    if (!me) return
     api.get('/clinics/').then(async (response) => {
       const lists = await Promise.all(response.data.map((clinic) => api.get(`/clinics/${clinic.slug}/doctors/`).then((r) => r.data.map((d) => ({ ...d, clinic: clinic.name })))))
-      const all = lists.flat()
+      const all = lists.flat().filter((d) => me.role !== 'doctor' || d.id === me.doctor)
       setDoctors(all)
       setMultiClinic(response.data.length > 1)
       if (all.length > 0) {
@@ -124,7 +166,7 @@ function Dashboard({ onLogout }) {
         setDelay(chosen.delay_minutes)
       }
     })
-  }, [])
+  }, [me])
 
   useEffect(() => {
     if (!doctorId) return
@@ -150,11 +192,12 @@ function Dashboard({ onLogout }) {
   }, [doctorId, date, onLogout])
 
   const loadPending = useCallback(() => {
+    if (me && me.role === 'doctor') return
     api
       .get('/staff/payments/pending/', authHeader())
       .then((response) => setPending(response.data))
       .catch(() => setPending([]))
-  }, [])
+  }, [me])
 
   useEffect(() => {
     load()
@@ -175,7 +218,7 @@ function Dashboard({ onLogout }) {
 
   function addWalkIn(event) {
     event.preventDefault()
-    setError('')
+    setWalkError('')
     api
       .post('/staff/walk-in/', { ...walk, doctor: Number(doctorId) }, authHeader())
       .then(() => {
@@ -184,11 +227,24 @@ function Dashboard({ onLogout }) {
         setDate(new Date().toLocaleDateString('sv-SE'))
         load()
       })
-      .catch((err) => setError(getErrorText(err)))
+      .catch((err) => setWalkError(getErrorText(err)))
   }
 
   function setPrice(id, price) {
+    if (!window.confirm(`${t('s.confirmbill')} ${price.toLocaleString('ru-RU')} ₸?`)) return
     update(id, { status: 'completed', final_price: price })
+  }
+
+  function voidBill(id) {
+    if (!window.confirm(t('s.confirmvoid'))) return
+    api
+      .post(`/staff/appointments/${id}/void-bill/`, {}, authHeader())
+      .then(load)
+      .catch((err) => setError(getErrorText(err)))
+  }
+
+  function restore(id) {
+    update(id, { status: 'booked' })
   }
 
   function changeDoctor(id) {
@@ -198,6 +254,12 @@ function Dashboard({ onLogout }) {
   }
 
   function saveDelay() {
+    const minutes = Number(delay)
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 240) {
+      setError(t('s.delaybad'))
+      return
+    }
+    setError('')
     api
       .patch(`/staff/doctors/${doctorId}/`, { delay_minutes: Number(delay) }, authHeader())
       .then(() => {
@@ -286,7 +348,7 @@ function Dashboard({ onLogout }) {
       </div>
 
       <div className="mt-3">
-        {!walkOpen ? (
+        {me && me.role === 'doctor' ? null : !walkOpen ? (
           <button type="button" onClick={() => setWalkOpen(true)} className="btn">
             + {t('w.add')}
           </button>
@@ -311,6 +373,7 @@ function Dashboard({ onLogout }) {
               </select>
             </label>
             <p className="text-xs text-slate-500 sm:col-span-4">{t('w.hint')}</p>
+            {walkError && <p role="alert" className="text-sm text-red-600 sm:col-span-4">{walkError}</p>}
             <div className="flex gap-2 sm:col-span-4">
               <button className="btn">{t('w.save')}</button>
               <button type="button" onClick={() => setWalkOpen(false)} className="btn-light">
@@ -393,6 +456,11 @@ function Dashboard({ onLogout }) {
                 <div className="text-sm text-slate-500">
                   {item.patient_phone} · {new Date(item.slot_start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
                 </div>
+                {item.reasons.some((reason) => reason.startsWith('Red flag')) && (
+                  <div role="alert" className="mt-1 rounded-lg bg-red-600 px-2 py-1 text-sm font-semibold text-white">
+                    ⚠ {t('s.danger')}
+                  </div>
+                )}
                 <div className="mt-1 text-sm text-slate-600">{item.reasons.map(reasonText).join(', ')}</div>
                 <div className="mt-1 space-y-0.5 text-sm text-slate-600">
                   {item.intake_summary.reason_text && (
@@ -466,9 +534,15 @@ function Dashboard({ onLogout }) {
                   {t('act.' + status)}
                 </button>
               ))}
+              {item.status === 'no_show' && (
+                <button onClick={() => restore(item.id)} className="btn px-3 py-1 text-sm">
+                  {t('s.restore')}
+                </button>
+              )}
               <Link to={`/staff/patients/${item.patient_id}`} className="btn-light px-3 py-1 text-sm">
                 {t('s.card')}
               </Link>
+              <HistoryButton id={item.id} />
             </div>
 
             {['checked_in', 'in_progress'].includes(item.status) && (
@@ -479,9 +553,14 @@ function Dashboard({ onLogout }) {
               <div className="mt-3 rounded-xl bg-slate-50 p-3 text-sm">
                 {!item.billed && <BillForm item={item} onSet={setPrice} />}
                 {item.billed && !item.payment && (
-                  <p className="text-slate-600">
-                    {t('s.billed')}: {item.price.toLocaleString('ru-RU')} ₸ · {t('s.waitpay')}
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-slate-600">
+                      {t('s.billed')}: {item.price.toLocaleString('ru-RU')} ₸ · {t('s.waitpay')}
+                    </p>
+                    <button onClick={() => voidBill(item.id)} className="btn-light border-red-200 px-3 py-1 text-sm text-red-600">
+                      {t('s.voidbill')}
+                    </button>
+                  </div>
                 )}
                 {item.payment && item.payment.status === 'paid' && (
                   <p className="text-brand-700">

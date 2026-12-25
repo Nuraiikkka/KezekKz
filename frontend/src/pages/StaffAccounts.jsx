@@ -49,6 +49,7 @@ function Row({ account, me, onChanged, onError }) {
           <select id={`role-${account.id}`} className="input w-auto py-1.5" value={account.role} onChange={(e) => patch({ role: e.target.value })}>
             <option value="admin">{t('role.admin')}</option>
             <option value="registrar">{t('role.registrar')}</option>
+            <option value="doctor">{t('role.doctor')}</option>
           </select>
           <button type="button" onClick={() => patch({ is_active: !account.is_active })} className="btn-light px-3 py-1.5 text-sm">
             {account.is_active ? t('a.deactivate') : t('a.activate')}
@@ -87,6 +88,7 @@ export default function StaffAccounts() {
   const [form, setForm] = useState({ username: '', password: '', role: 'registrar', full_name: '' })
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [doctors, setDoctors] = useState([])
   const [denied, setDenied] = useState(false)
   const isAdmin = getStaffRole() === 'admin'
 
@@ -104,6 +106,10 @@ export default function StaffAccounts() {
     if (!isAdmin) return
     load()
     api.get('/staff/me/', staffHeaders()).then((response) => setMe(response.data.username))
+    api.get('/clinics/').then(async (response) => {
+      const lists = await Promise.all(response.data.map((clinic) => api.get(`/clinics/${clinic.slug}/doctors/`).then((r) => r.data)))
+      setDoctors(lists.flat())
+    })
   }, [load, isAdmin])
 
   function add(event) {
@@ -149,8 +155,22 @@ export default function StaffAccounts() {
           <select className="input mt-1" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
             <option value="registrar">{t('role.registrar')}</option>
             <option value="admin">{t('role.admin')}</option>
+            <option value="doctor">{t('role.doctor')}</option>
           </select>
         </label>
+        {form.role === 'doctor' && (
+          <label className="text-sm text-slate-600">
+            {t('a.doctor')}
+            <select className="input mt-1" value={form.doctor || ''} onChange={(e) => setForm({ ...form, doctor: Number(e.target.value) })}>
+              <option value="">—</option>
+              {doctors.map((doctor) => (
+                <option key={doctor.id} value={doctor.id}>
+                  {doctor.full_name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {message && <p className="text-sm text-brand-700 sm:col-span-2">{message}</p>}
         <button disabled={form.username.trim().length < 3 || form.password.length < 8} className="btn sm:col-span-2">
           {t('a.add')}

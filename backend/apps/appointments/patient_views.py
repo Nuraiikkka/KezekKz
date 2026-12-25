@@ -7,7 +7,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
-from apps.clinics.permissions import IsClinicAdmin, IsStaff
+from apps.clinics.permissions import IsClinicAdmin, IsDoctorRole, IsStaff
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -228,7 +228,7 @@ class StaffPatientDetailView(APIView):
 
 
 class StaffRecordCreateView(APIView):
-    permission_classes = [IsStaff]
+    permission_classes = [IsDoctorRole]
 
     @extend_schema(request=MedicalRecordSerializer, responses=dict)
     def post(self, request, pk):

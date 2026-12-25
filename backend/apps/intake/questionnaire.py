@@ -44,6 +44,17 @@ def build_questions(clinic=None):
             "followup": {"key": "reason_text", "when": ["other"], "required": True},
         },
         {
+            "key": "age_group",
+            "text": "How old is the patient?",
+            "type": "single_choice",
+            "required": False,
+            "options": [
+                {"value": "child", "label": "Child (under 18)"},
+                {"value": "adult", "label": "Adult (18-64)"},
+                {"value": "senior", "label": "65 or older"},
+            ],
+        },
+        {
             "key": "preferred_specialty",
             "text": "Which specialist would you like to see, if you know?",
             "type": "single_choice",

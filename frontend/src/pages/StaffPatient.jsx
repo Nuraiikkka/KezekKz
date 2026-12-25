@@ -5,6 +5,7 @@ import { StatusBadge } from '../components/Badge.jsx'
 import BackLink from '../components/BackLink.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import { useLang } from '../i18n.jsx'
+import { getStaffRole } from '../staffApi.js'
 
 const KINDS = ['note', 'analysis', 'prescription']
 
@@ -89,6 +90,8 @@ export default function StaffPatient() {
       </div>
 
       <h2 className="mb-2 mt-6 font-medium">{t('sc.records')}</h2>
+      {getStaffRole() !== 'doctor' && <p className="mb-2 text-sm text-slate-500">{t('sc.doctoronly')}</p>}
+      {getStaffRole() === 'doctor' && (
       <form onSubmit={add} className="card">
         <div className="grid gap-2 sm:grid-cols-3">
           <select className="input" value={form.kind} onChange={(event) => setForm({ ...form, kind: event.target.value })}>
@@ -117,6 +120,7 @@ export default function StaffPatient() {
           {t('sc.save')}
         </button>
       </form>
+      )}
 
       {data.records.length === 0 && <p className="mt-3 text-sm text-slate-500">{t('sc.empty')}</p>}
       <div className="mt-3 space-y-3">

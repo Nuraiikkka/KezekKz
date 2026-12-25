@@ -101,13 +101,14 @@ class DoctorTimeOff(models.Model):
         ordering = ["date_from", "start_time"]
 
 
-STAFF_ROLES = [("admin", "Administrator"), ("registrar", "Registrar")]
+STAFF_ROLES = [("admin", "Administrator"), ("registrar", "Registrar"), ("doctor", "Doctor")]
 
 
 class StaffProfile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="staff_profile")
     role = models.CharField(max_length=20, choices=STAFF_ROLES, default="registrar")
     full_name = models.CharField(max_length=200, blank=True)
+    doctor = models.ForeignKey("Doctor", null=True, blank=True, on_delete=models.SET_NULL, related_name="staff_accounts")
 
 
 class TimeSlot(models.Model):

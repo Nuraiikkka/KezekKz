@@ -4,7 +4,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics
-from apps.clinics.permissions import IsClinicAdmin, IsStaff
+from apps.clinics.permissions import IsClinicAdmin, IsStaff, own_doctor_id
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -71,6 +71,9 @@ class DoctorDelayView(APIView):
     @extend_schema(request=DoctorDelaySerializer, responses=DoctorSerializer)
     def patch(self, request, pk):
         doctor = get_object_or_404(Doctor, id=pk)
+        own = own_doctor_id(request.user)
+        if own is not None and own != doctor.id:
+            return Response({"detail": "No access."}, status=403)
         serializer = DoctorDelaySerializer(doctor, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()

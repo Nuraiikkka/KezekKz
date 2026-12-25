@@ -67,6 +67,20 @@ class Command(BaseCommand):
         user.save()
         StaffProfile.objects.get_or_create(user=user, defaults={"role": "admin", "full_name": "Reception"})
 
+        first_doctor = Doctor.objects.filter(is_active=True).order_by("id").first()
+        if first_doctor is not None:
+            doc_user, _ = User.objects.get_or_create(username="doctor", defaults={"is_staff": True})
+            doc_user.is_staff = True
+            doc_user.is_active = True
+            if not doc_user.has_usable_password() or not StaffProfile.objects.filter(user=doc_user).exists():
+                doc_user.set_password(password)
+            doc_user.save()
+            profile, _ = StaffProfile.objects.get_or_create(user=doc_user, defaults={"role": "doctor"})
+            if profile.role == "doctor" and profile.doctor_id is None:
+                profile.doctor = first_doctor
+                profile.full_name = first_doctor.full_name
+                profile.save()
+
         self.stdout.write(self.style.SUCCESS("Demo data is ready"))
 
     def create_demo(self):

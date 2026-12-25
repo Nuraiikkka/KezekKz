@@ -141,3 +141,14 @@ class TelegramLogin(models.Model):
 
     def __str__(self):
         return self.nonce
+
+
+class AuditLog(models.Model):
+    appointment = models.ForeignKey(Appointment, null=True, blank=True, on_delete=models.CASCADE, related_name="audit")
+    actor = models.CharField(max_length=150)
+    action = models.CharField(max_length=40)
+    detail = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]

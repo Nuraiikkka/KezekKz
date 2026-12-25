@@ -6,7 +6,7 @@ from django.utils import timezone
 from django.conf import settings
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, serializers
-from apps.clinics.permissions import IsClinicAdmin, IsStaff
+from apps.clinics.permissions import IsClinicAdmin, IsFrontDesk, IsStaff, own_doctor_id
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -14,9 +14,11 @@ from rest_framework.views import APIView
 
 from apps.clinics.lang import current_lang
 from apps.clinics.models import Clinic, Doctor, TimeSlot
+from apps.clinics.schedule import day_rules
 
 from .models import ACTIVE_STATUSES, PAYABLE_STATUSES, Appointment, Patient, Payment, TelegramLogin
 from . import telegram
+from .audit import record as record_audit
 from .notify import notify_bill, notify_queue, notify_receipt
 from .payments import create_payment
 from .queue import get_queue, get_visit_minutes, next_queue_number
@@ -411,7 +413,7 @@ class AppointmentPayView(APIView):
 
 
 class StaffPayView(APIView):
-    permission_classes = [IsStaff]
+    permission_classes = [IsFrontDesk]
 
     @extend_schema(request=StaffPaySerializer, responses=StaffAppointmentSerializer)
     def post(self, request, pk):
@@ -432,7 +434,7 @@ class StaffPayView(APIView):
 
 
 class StaffMarkPaidView(APIView):
-    permission_classes = [IsStaff]
+    permission_classes = [IsFrontDesk]
 
     @extend_schema(request=None, responses=StaffAppointmentSerializer)
     def post(self, request, pk):
@@ -452,7 +454,7 @@ class StaffMarkPaidView(APIView):
 
 
 class StaffPendingPaymentsView(APIView):
-    permission_classes = [IsStaff]
+    permission_classes = [IsFrontDesk]
 
     @extend_schema(responses=StaffAppointmentSerializer(many=True))
     def get(self, request):
@@ -584,7 +586,8 @@ class StaffQueueView(APIView):
 
     @extend_schema(responses=StaffAppointmentSerializer(many=True))
     def get(self, request):
-        doctor = get_object_or_404(Doctor, id=request.query_params.get("doctor"))
+        own = own_doctor_id(request.user)
+        doctor = get_object_or_404(Doctor, id=own if own is not None else request.query_params.get("doctor"))
         close_stale_visits()
 
         date = request.query_params.get("date")
@@ -594,8 +597,30 @@ class StaffQueueView(APIView):
             day = timezone.localdate()
 
         finished = Appointment.objects.filter(doctor=doctor, slot__start__date=day, status="completed").order_by("slot__start")
-        appointments = list(get_queue(doctor, day)) + list(finished)
+        missed = Appointment.objects.filter(doctor=doctor, slot__start__date=day, status="no_show").order_by("slot__start")
+        appointments = list(get_queue(doctor, day)) + list(finished) + list(missed)
         return Response(StaffAppointmentSerializer(appointments, many=True).data)
+
+
+MAX_PRICE = 500000
+
+STAFF_TEXTS = {
+    "future": {"ru": "Приём назначен на другой день, начать его сейчас нельзя.", "kk": "Қабылдау басқа күнге тағайындалған, қазір бастауға болмайды.", "en": "This visit is booked for a later day and cannot be started now."},
+    "noshow": {"ru": "Отметить «не пришёл» можно только после начала приёма.", "kk": "«Келмеді» деп қабылдау басталғаннан кейін ғана белгілеуге болады.", "en": "You can mark a no-show only after the visit time has started."},
+    "restore": {"ru": "Вернуть в очередь нельзя: время уже занято или прошло.", "kk": "Кезекке қайтару мүмкін емес: уақыт бос емес немесе өтіп кеткен.", "en": "Cannot restore: the time is taken or has passed."},
+    "price": {"ru": "Сумма должна быть от 0 до 500 000 ₸.", "kk": "Сома 0-ден 500 000 ₸-ға дейін болуы керек.", "en": "The amount must be between 0 and 500,000 ₸."},
+    "forbidden": {"ru": "У вас нет доступа к этому пациенту.", "kk": "Бұл пациентке қолжетімділігіңіз жоқ.", "en": "You do not have access to this patient."},
+    "nothingtovoid": {"ru": "Нет неоплаченного счёта для отмены.", "kk": "Бас тартылатын төленбеген шот жоқ.", "en": "There is no unpaid bill to cancel."},
+}
+
+
+def staff_text(key):
+    return STAFF_TEXTS[key][current_lang()]
+
+
+def blocked_for_doctor(user, doctor_id):
+    own = own_doctor_id(user)
+    return own is not None and own != doctor_id
 
 
 class StaffAppointmentUpdateView(APIView):
@@ -604,24 +629,32 @@ class StaffAppointmentUpdateView(APIView):
     @extend_schema(request=StaffUpdateSerializer, responses=StaffAppointmentSerializer)
     def patch(self, request, pk):
         appointment = get_object_or_404(Appointment, id=pk)
+        if blocked_for_doctor(request.user, appointment.doctor_id):
+            return Response({"detail": [staff_text("forbidden")]}, status=403)
         serializer = StaffUpdateSerializer(appointment, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
+        old_status = appointment.status
         new_status = serializer.validated_data.get("status", appointment.status)
         new_price = serializer.validated_data.get("final_price")
+        now = timezone.now()
+        if new_price is not None and (new_price < 0 or new_price > MAX_PRICE):
+            return Response({"final_price": [staff_text("price")]}, status=400)
         if new_price is not None and new_status != "completed":
             return Response({"final_price": ["Set the price after the visit is completed."]}, status=400)
         if new_price is not None and Payment.objects.filter(appointment=appointment).exists():
             return Response({"final_price": ["This visit is already paid."]}, status=400)
-        if new_status in ("in_progress", "completed") and appointment.slot.start - timezone.now() > timedelta(hours=12):
-            texts = {
-                "ru": "Приём назначен на другой день, начать его сейчас нельзя.",
-                "kk": "Қабылдау басқа күнге тағайындалған, қазір бастауға болмайды.",
-                "en": "This visit is booked for a later day and cannot be started now.",
-            }
-            return Response({"status": [texts[current_lang()]]}, status=400)
+        if new_status in ("in_progress", "completed") and appointment.slot.start - now > timedelta(hours=12):
+            return Response({"status": [staff_text("future")]}, status=400)
+        if new_status == "no_show" and old_status != "no_show" and appointment.slot.start - now > timedelta(minutes=15):
+            return Response({"status": [staff_text("noshow")]}, status=400)
+        restoring = old_status == "no_show" and new_status == "booked"
+        if restoring:
+            slot = appointment.slot
+            taken = Appointment.objects.filter(slot=slot, status__in=ACTIVE_STATUSES).exclude(id=appointment.id).exists()
+            if taken or slot.start < now - timedelta(hours=3):
+                return Response({"status": [staff_text("restore")]}, status=400)
         appointment = serializer.save()
 
-        now = timezone.now()
         status = request.data.get("status")
         if status == "in_progress" and appointment.started_at is None:
             appointment.started_at = now
@@ -629,6 +662,11 @@ class StaffAppointmentUpdateView(APIView):
             if appointment.started_at is None:
                 appointment.started_at = now
             appointment.finished_at = now
+        if restoring:
+            appointment.slot.is_booked = True
+            appointment.slot.save()
+            appointment.started_at = None
+            appointment.finished_at = None
         appointment.save()
 
         if "urgency" in request.data:
@@ -640,10 +678,44 @@ class StaffAppointmentUpdateView(APIView):
 
         if "final_price" in request.data and appointment.final_price is not None:
             notify_bill(appointment)
+            record_audit(appointment, request.user, "bill", f"{appointment.final_price} ₸")
+        if appointment.status != old_status:
+            record_audit(appointment, request.user, "restore" if restoring else "status", f"{old_status} → {appointment.status}")
+        if "urgency" in request.data:
+            record_audit(appointment, request.user, "urgency", appointment.urgency)
 
         notify_queue(appointment.doctor, timezone.localtime(appointment.slot.start).date())
 
         return Response(StaffAppointmentSerializer(appointment).data)
+
+
+class StaffVoidBillView(APIView):
+    permission_classes = [IsStaff]
+
+    @extend_schema(request=None, responses=StaffAppointmentSerializer)
+    def post(self, request, pk):
+        appointment = get_object_or_404(Appointment, id=pk)
+        if blocked_for_doctor(request.user, appointment.doctor_id):
+            return Response({"detail": [staff_text("forbidden")]}, status=403)
+        if appointment.final_price is None or Payment.objects.filter(appointment=appointment).exists():
+            return Response({"detail": [staff_text("nothingtovoid")]}, status=400)
+        old = appointment.final_price
+        appointment.final_price = None
+        appointment.save()
+        record_audit(appointment, request.user, "void_bill", f"{old} ₸")
+        return Response(StaffAppointmentSerializer(appointment).data)
+
+
+class StaffAuditView(APIView):
+    permission_classes = [IsStaff]
+
+    @extend_schema(responses=dict)
+    def get(self, request, pk):
+        appointment = get_object_or_404(Appointment, id=pk)
+        if blocked_for_doctor(request.user, appointment.doctor_id):
+            return Response({"detail": [staff_text("forbidden")]}, status=403)
+        rows = appointment.audit.all()[:50]
+        return Response([{"actor": r.actor, "action": r.action, "detail": r.detail, "at": r.created_at} for r in rows])
 
 
 class WalkInSerializer(PatientInputSerializer):
@@ -652,7 +724,7 @@ class WalkInSerializer(PatientInputSerializer):
 
 
 class StaffWalkInView(APIView):
-    permission_classes = [IsStaff]
+    permission_classes = [IsFrontDesk]
 
     @extend_schema(request=WalkInSerializer, responses=StaffAppointmentSerializer)
     def post(self, request):
@@ -663,6 +735,17 @@ class StaffWalkInView(APIView):
 
         now = timezone.now().replace(second=0, microsecond=0)
         day = timezone.localdate(now)
+        rule = day_rules(doctor).get(day.weekday())
+        local_now = timezone.localtime(now)
+        minutes_now = local_now.hour * 60 + local_now.minute
+        off_today = doctor.time_off.filter(date_from__lte=day, date_to__gte=day, start_time__isnull=True).exists()
+        if rule is None or off_today or minutes_now >= rule[1].hour * 60 + rule[1].minute:
+            texts = {
+                "ru": "Этот врач сегодня не принимает или приём уже закончился.",
+                "kk": "Бұл дәрігер бүгін қабылдамайды немесе қабылдау аяқталды.",
+                "en": "This doctor is not seeing patients today or the day is over.",
+            }
+            return Response({"doctor": [texts[current_lang()]]}, status=400)
         step = timedelta(minutes=doctor.specialty.visit_minutes)
         start = now
         for item in get_queue(doctor, day):
@@ -680,8 +763,9 @@ class StaffWalkInView(APIView):
             urgency=data["urgency"],
             urgency_confirmed=True,
             status="checked_in",
-            patient_confirmed=True,
+            patient_confirmed=False,
             queue_number=next_queue_number(doctor, start),
         )
+        record_audit(appointment, request.user, "walk_in", patient.full_name)
         notify_queue(doctor, day)
         return Response(StaffAppointmentSerializer(appointment).data, status=201)

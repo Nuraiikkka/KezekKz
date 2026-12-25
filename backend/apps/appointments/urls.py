@@ -39,4 +39,6 @@ urlpatterns = [
     path("staff/walk-in/", views.StaffWalkInView.as_view()),
     path("staff/queue/", views.StaffQueueView.as_view()),
     path("staff/appointments/<int:pk>/", views.StaffAppointmentUpdateView.as_view()),
+    path("staff/appointments/<int:pk>/void-bill/", views.StaffVoidBillView.as_view()),
+    path("staff/appointments/<int:pk>/log/", views.StaffAuditView.as_view()),
 ]

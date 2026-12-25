@@ -4,6 +4,7 @@ import api, { getErrorText, mediaUrl } from '../api.js'
 import { UrgencyBadge } from '../components/Badge.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import { FamilyForm } from '../components/FamilyCard.jsx'
+import { almatyDay, almatyHour } from '../tz.js'
 import NeedsForm from '../components/NeedsForm.jsx'
 import Steps from '../components/Steps.jsx'
 import { useLang } from '../i18n.jsx'
@@ -31,7 +32,7 @@ function validPhone(value) {
 }
 
 function dayKey(date) {
-  return new Date(date).toDateString()
+  return almatyDay(date)
 }
 
 export default function Booking() {
@@ -52,6 +53,8 @@ export default function Booking() {
   const [name, setName] = useState(profile.name)
   const [phone, setPhone] = useState(profile.phone)
   const [error, setError] = useState('')
+  const [intakeUsed, setIntakeUsed] = useState(false)
+  const [ack103, setAck103] = useState(false)
   const [now] = useState(() => new Date())
   const [fast, setFast] = useState(null)
   const [family, setFamily] = useState([])
@@ -101,7 +104,7 @@ export default function Booking() {
   }
 
   const filtered = slots.filter((slot) => {
-    const hour = new Date(slot.start).getHours()
+    const hour = almatyHour(slot.start)
     if (showAll || intake.preferred_time === 'no_preference') return true
     if (intake.preferred_time === 'morning') return hour < 13
     return hour >= 13
@@ -119,11 +122,11 @@ export default function Booking() {
   const phoneOk = validPhone(phone)
 
   function dayName(key) {
-    const date = new Date(key)
-    const tomorrow = new Date(now)
-    tomorrow.setDate(now.getDate() + 1)
-    if (date.toDateString() === now.toDateString()) return t('b.today')
-    if (date.toDateString() === tomorrow.toDateString()) return t('b.tomorrow')
+    const date = new Date(key + 'T12:00:00+05:00')
+    const todayKey = almatyDay(now)
+    const tomorrowKey = almatyDay(new Date(now.getTime() + 86400000))
+    if (key === todayKey) return t('b.today')
+    if (key === tomorrowKey) return t('b.tomorrow')
     return date.toLocaleDateString(locale, {
       weekday: 'short',
       day: 'numeric',
@@ -156,7 +159,21 @@ export default function Booking() {
         saveProfile({ name: name.trim(), phone })
         navigate(`/track/${response.data.token}`)
       })
-      .catch((err) => setError(getErrorText(err)))
+      .catch((err) => {
+        const code = err.response && err.response.data && err.response.data.code
+        setIntakeUsed(Array.isArray(code) ? code[0] === 'intake_used' : code === 'intake_used')
+        setError(getErrorText(err))
+      })
+  }
+
+  function again() {
+    try {
+      sessionStorage.removeItem('kezek-intake-' + slug)
+      sessionStorage.removeItem('kezek-answers-' + slug)
+    } catch {
+      setIntakeUsed(false)
+    }
+    navigate(`/clinics/${slug}/questions`)
   }
 
   return (
@@ -195,7 +212,8 @@ export default function Booking() {
 
       <form onSubmit={book}>
       <div className="card mt-4">
-        <h2 className="mb-3 text-lg font-semibold">{t('b.sec_time')}</h2>
+        <h2 className="mb-1 text-lg font-semibold">{t('b.sec_time')}</h2>
+        <p className="mb-3 text-xs text-slate-500">{t('tz.note')}</p>
         <label htmlFor="specialist" className="block text-sm font-medium">{t('b.specialist')}</label>
         <select id="specialist" className="input mt-1" value={specialtyCode} onChange={(event) => changeSpecialty(event.target.value)}>
           {specialties.map((specialty) => (
@@ -358,9 +376,20 @@ export default function Booking() {
           onChange={(event) => setPhone(event.target.value)}
         />
 
+        {intake.call_103 && (
+          <label className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+            <input type="checkbox" className="mt-1 accent-red-700" checked={ack103} onChange={(event) => setAck103(event.target.checked)} />
+            <span>{t('b.ack103')}</span>
+          </label>
+        )}
         {error && <p role="alert" className="mt-3 text-red-600">{error}</p>}
+        {intakeUsed && (
+          <button type="button" onClick={again} className="btn mt-3 w-full">
+            {t('b.again')}
+          </button>
+        )}
 
-        <button disabled={!slotId || !nameOk || !phoneOk || memberId === 'new'} className="btn mt-5 w-full">
+        <button disabled={!slotId || !nameOk || !phoneOk || memberId === 'new' || (intake.call_103 && !ack103)} className="btn mt-5 w-full">
           {t('b.book')}
         </button>
       </div>

@@ -1,4 +1,14 @@
-RED_FLAGS = ["difficulty_breathing", "chest_pain", "severe_bleeding"]
+from .danger import danger_flags
+
+RED_FLAGS = ["difficulty_breathing", "chest_pain", "severe_bleeding", "neuro_emergency", "unconscious"]
+
+
+def all_red_flags(answers):
+    flags = list(answers.get("red_flags", []))
+    for flag in danger_flags(answers):
+        if flag not in flags:
+            flags.append(flag)
+    return flags
 
 REASON_TO_SPECIALTY = {
     "fever_cold": "general_practitioner",
@@ -10,7 +20,7 @@ REASON_TO_SPECIALTY = {
 
 
 def get_urgency(answers):
-    red_flags = answers.get("red_flags", [])
+    red_flags = all_red_flags(answers)
     pain = answers.get("pain_level", 1)
 
     reasons = []
@@ -24,6 +34,8 @@ def get_urgency(answers):
         reasons.append("High fever")
     if pain >= 4:
         reasons.append("Strong pain")
+    if answers.get("age_group") == "senior" and pain >= 3:
+        reasons.append("Age 65 or older with pain")
     if reasons:
         return "priority", reasons
 
@@ -31,12 +43,15 @@ def get_urgency(answers):
 
 
 def get_specialty(answers, codes):
-    if "chest_pain" in answers.get("red_flags", []) and "cardiologist" in codes:
+    if "chest_pain" in all_red_flags(answers) and "cardiologist" in codes:
         return "cardiologist"
 
     preferred = answers.get("preferred_specialty")
     if preferred in codes:
         return preferred
+
+    if answers.get("age_group") == "child" and "pediatrician" in codes:
+        return "pediatrician"
 
     by_reason = REASON_TO_SPECIALTY.get(answers.get("reason"))
     if by_reason in codes:
@@ -48,5 +63,5 @@ def get_specialty(answers, codes):
 
 
 def need_emergency(answers):
-    red_flags = answers.get("red_flags", [])
+    red_flags = all_red_flags(answers)
     return any(flag in RED_FLAGS for flag in red_flags)

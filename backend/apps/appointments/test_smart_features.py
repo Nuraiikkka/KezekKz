@@ -25,8 +25,11 @@ class SmartFeaturesBase(BaseTest):
     def slot_day(self):
         return timezone.localtime(self.slots[0].start).date().isoformat()
 
-    def staff(self):
+    def staff(self, role="admin"):
+        from apps.clinics.models import StaffProfile
+
         user = User.objects.create_user("nurse", password="pass", is_staff=True)
+        StaffProfile.objects.create(user=user, role=role, doctor=self.doctor if role == "doctor" else None)
         token = Token.objects.create(user=user)
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
 

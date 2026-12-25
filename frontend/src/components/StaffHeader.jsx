@@ -35,6 +35,7 @@ export default function StaffHeader() {
       .get('/staff/me/', staffHeaders())
       .then((response) => {
         localStorage.setItem('staffRole', response.data.role)
+        localStorage.setItem('staffDoctor', response.data.doctor || '')
         setRole(response.data.role)
       })
       .catch(() => {})
