@@ -55,6 +55,7 @@ export default function Booking() {
   const [error, setError] = useState('')
   const [intakeUsed, setIntakeUsed] = useState(false)
   const [conflict, setConflict] = useState(null)
+  const [verifyHint, setVerifyHint] = useState(false)
   const [ack103, setAck103] = useState(false)
   const [now] = useState(() => new Date())
   const [fast, setFast] = useState(null)
@@ -150,6 +151,7 @@ export default function Booking() {
     if (event) event.preventDefault()
     setError('')
     setConflict(null)
+    setVerifyHint(false)
     if (!nameOk) return setError(t('b.badname'))
     if (!phoneOk) return setError(t('b.badphone'))
     const data = {
@@ -174,6 +176,12 @@ export default function Booking() {
         setIntakeUsed(code === 'intake_used')
         if (code === 'phone_taken') {
           setConflict({ masked: Array.isArray(body.masked_name) ? body.masked_name[0] : body.masked_name })
+          return
+        }
+        if (code === 'phone_verify') {
+          setConflict(null)
+          setError(getErrorText(err))
+          setVerifyHint(true)
           return
         }
         if (code === 'slot_taken') {
@@ -412,6 +420,9 @@ export default function Booking() {
               <button type="button" onClick={() => book(null, true)} className="btn px-3 py-1.5 text-sm">
                 {t('b.yessame')}
               </button>
+              <button type="button" onClick={() => book(null, false)} className="btn-light px-3 py-1.5 text-sm">
+                {t('b.another')}
+              </button>
               <button type="button" onClick={() => setConflict(null)} className="btn-light px-3 py-1.5 text-sm">
                 {t('b.nosame')}
               </button>
@@ -419,13 +430,23 @@ export default function Booking() {
           </div>
         )}
         {error && <p role="alert" className="mt-3 text-red-600">{error}</p>}
+        {verifyHint && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" onClick={() => book(null, false)} className="btn px-3 py-1.5 text-sm">
+              {t('b.another')}
+            </button>
+            <Link to="/my" className="btn-light px-3 py-1.5 text-sm">
+              {t('b.login')}
+            </Link>
+          </div>
+        )}
         {intakeUsed && (
           <button type="button" onClick={again} className="btn mt-3 w-full">
             {t('b.again')}
           </button>
         )}
 
-        <button disabled={!slotId || !nameOk || !phoneOk || memberId === 'new' || (intake.call_103 && !ack103)} className="btn mt-5 w-full">
+        <button disabled={!slotId || !nameOk || !phoneOk || memberId === 'new' || (intake.call_103 && !ack103)} className="btn sticky bottom-3 z-10 mt-5 w-full shadow-lg">
           {t('b.book')}
         </button>
       </div>

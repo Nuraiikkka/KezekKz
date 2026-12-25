@@ -147,12 +147,26 @@ export default function Track() {
   const step = FLOW.indexOf(appointment.status)
   const finished = ['cancelled', 'no_show'].includes(appointment.status)
   const minutesToVisit = (new Date(appointment.slot_start).getTime() - Date.now()) / 60000
-  const showNumber = ['booked', 'checked_in', 'in_progress'].includes(appointment.status) && queue.is_today
+  const showNumber =
+    ['booked', 'checked_in', 'in_progress'].includes(appointment.status) && queue.is_today && (appointment.status !== 'booked' || minutesToVisit <= 60)
+  const checkInTime = new Date(new Date(appointment.slot_start).getTime() - 60 * 60000).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false })
 
   return (
     <div>
       <BackLink to="/my" />
-      {appointment.emergency && !['completed', 'cancelled', 'no_show'].includes(appointment.status) && (
+      {appointment.crisis && !['completed', 'cancelled', 'no_show'].includes(appointment.status) && (
+        <div role="alert" className="mb-4 rounded-2xl bg-sky-700 p-4 text-white">
+          <p className="text-lg font-semibold">{t('crisis.title')}</p>
+          <p className="mt-1 text-sm">{t('crisis.text')}</p>
+          <a href="tel:150" className="mt-3 flex min-h-12 items-center justify-center rounded-xl bg-white px-6 py-2 text-xl font-bold text-sky-800">
+            {t('crisis.call150')}
+          </a>
+          <a href="tel:112" className="mt-2 flex min-h-12 items-center justify-center rounded-xl bg-white/90 px-6 py-2 text-xl font-bold text-red-700">
+            {t('crisis.call112')}
+          </a>
+        </div>
+      )}
+      {appointment.emergency && !appointment.crisis && !['completed', 'cancelled', 'no_show'].includes(appointment.status) && (
         <div role="alert" className="mb-4 rounded-2xl bg-red-600 p-4 text-white">
           <p className="font-medium">{t('t.emergency')}</p>
           <a href="tel:103" className="mt-3 flex min-h-14 items-center justify-center rounded-xl bg-white px-6 py-3 text-2xl font-bold text-red-700">
@@ -236,7 +250,7 @@ export default function Track() {
         {appointment.for_member && (
           <p>
             <span className="text-slate-500">{t('fam.visitfor')}:</span> {appointment.for_member.name} (
-            {t('rel.' + appointment.for_member.relation)}, {appointment.for_member.age} {t('fam.years')})
+            {t('rel.' + appointment.for_member.relation)}, {appointment.for_member.age ? `${appointment.for_member.age} ${t('fam.years')}` : ''})
           </p>
         )}
         {Object.keys(appointment.needs || {}).length > 0 && (
@@ -262,6 +276,48 @@ export default function Track() {
         </p>
       </div>
 
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {appointment.status === 'booked' && !appointment.patient_confirmed && (
+          <button onClick={confirmVisit} className="btn">
+            {t('t.confirmcome')}
+          </button>
+        )}
+        {appointment.status === 'booked' && minutesToVisit <= 60 && (
+          <button onClick={arrive} className="btn">
+            {t('t.arrive')}
+          </button>
+        )}
+        <Reschedule appointment={appointment} token={token} onMoved={setAppointment} />
+        {['cancelled', 'no_show'].includes(appointment.status) && (
+          <Link to={`/clinics/${appointment.clinic_slug}/questions`} className="btn">
+            {t('t.again')}
+          </Link>
+        )}
+      </div>
+      {appointment.status === 'booked' && minutesToVisit > 60 && (
+        <p className="mt-2 text-sm text-slate-600">
+          {t('t.checkinfrom')} {checkInTime}
+        </p>
+      )}
+
+      <details className="mt-3 text-sm">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-slate-200 px-4 text-slate-700">{t('t.more')}</summary>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button onClick={copyLink} className="btn-light">
+            {copied ? t('t.copied') : t('t.copy')}
+          </button>
+          {!finished && appointment.status !== 'completed' && (
+            <button onClick={addToCalendar} className="btn-light">
+              {t('t.calendar')}
+            </button>
+          )}
+          {appointment.status === 'booked' && (
+            <button onClick={cancel} className="btn-light border-red-200 text-red-600">
+              {t('t.cancel')}
+            </button>
+          )}
+        </div>
+      </details>
       {!appointment.emergency && <LeaveTime appointment={appointment} />}
 
       {['booked', 'checked_in'].includes(appointment.status) && (
@@ -289,9 +345,11 @@ export default function Track() {
                 key={value}
                 disabled={Boolean(appointment.rating)}
                 onClick={() => setStars(value)}
+                aria-label={`${value} ${t('t.of5')}`}
+                aria-pressed={value <= (appointment.rating || stars)}
                 className={value <= (appointment.rating || stars) ? 'text-amber-400' : 'text-slate-300'}
               >
-                ★
+                <span aria-hidden="true">★</span>
               </button>
             ))}
           </div>
@@ -390,44 +448,6 @@ export default function Track() {
 
       <p className="mt-4 text-xs text-slate-500">{t('t.refresh')}</p>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {appointment.status === 'booked' && !appointment.patient_confirmed && (
-          <button onClick={confirmVisit} className="btn">
-            {t('t.confirmcome')}
-          </button>
-        )}
-        {appointment.status === 'booked' && minutesToVisit <= 60 && (
-          <button onClick={arrive} className="btn">
-            {t('t.arrive')}
-          </button>
-        )}
-        <Reschedule appointment={appointment} token={token} onMoved={setAppointment} />
-        {['cancelled', 'no_show'].includes(appointment.status) && (
-          <Link to={`/clinics/${appointment.clinic_slug}/questions`} className="btn">
-            {t('t.again')}
-          </Link>
-        )}
-      </div>
-      {appointment.status === 'booked' && minutesToVisit > 60 && <p className="mt-2 text-xs text-slate-500">{t('t.checkinsoon')}</p>}
-
-      <details className="mt-3 text-sm">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-slate-200 px-4 text-slate-700">{t('t.more')}</summary>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <button onClick={copyLink} className="btn-light">
-            {copied ? t('t.copied') : t('t.copy')}
-          </button>
-          {!finished && appointment.status !== 'completed' && (
-            <button onClick={addToCalendar} className="btn-light">
-              {t('t.calendar')}
-            </button>
-          )}
-          {appointment.status === 'booked' && (
-            <button onClick={cancel} className="btn-light border-red-200 text-red-600">
-              {t('t.cancel')}
-            </button>
-          )}
-        </div>
-      </details>
     </div>
   )
 }

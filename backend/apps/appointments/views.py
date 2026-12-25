@@ -16,7 +16,7 @@ from apps.clinics.lang import current_lang
 from apps.clinics.models import Clinic, Doctor, TimeSlot
 from apps.clinics.schedule import day_rules
 
-from .models import ACTIVE_STATUSES, PAYABLE_STATUSES, Appointment, Patient, Payment, TelegramLogin
+from .models import ACTIVE_STATUSES, PAYABLE_STATUSES, Appointment, FamilyMember, Patient, Payment, TelegramLogin
 from . import telegram
 from .audit import record as record_audit
 from .identity import phone_conflict
@@ -622,6 +622,7 @@ STAFF_TEXTS = {
     "price": {"ru": "Сумма должна быть от 0 до 500 000 ₸.", "kk": "Сома 0-ден 500 000 ₸-ға дейін болуы керек.", "en": "The amount must be between 0 and 500,000 ₸."},
     "busy": {"ru": "У этого врача уже есть пациент на приёме. Сначала завершите его приём.", "kk": "Бұл дәрігерде қабылдауда пациент бар. Алдымен оның қабылдауын аяқтаңыз.", "en": "This doctor already has a patient in progress. Finish that visit first."},
     "notstarted": {"ru": "Сначала нажмите «Начать», потом «Готово».", "kk": "Алдымен «Бастау», кейін «Дайын» түймесін басыңыз.", "en": "Press Start first, then Done."},
+    "undopaid": {"ru": "Нельзя отменить «Готово»: по этому визиту уже есть оплата.", "kk": "«Дайын» белгісін болдырмау мүмкін емес: бұл визит бойынша төлем бар.", "en": "Cannot undo Done: this visit already has a payment."},
     "forbidden": {"ru": "У вас нет доступа к этому пациенту.", "kk": "Бұл пациентке қолжетімділігіңіз жоқ.", "en": "You do not have access to this patient."},
     "nothingtovoid": {"ru": "Нет неоплаченного счёта для отмены.", "kk": "Бас тартылатын төленбеген шот жоқ.", "en": "There is no unpaid bill to cancel."},
 }
@@ -662,6 +663,9 @@ class StaffAppointmentUpdateView(APIView):
             busy = Appointment.objects.filter(doctor=appointment.doctor, status="in_progress").exclude(id=appointment.id).exists()
             if busy:
                 return Response({"status": [staff_text("busy")]}, status=400)
+        reopening = old_status == "completed" and new_status == "in_progress"
+        if reopening and Payment.objects.filter(appointment=appointment).exists():
+            return Response({"status": [staff_text("undopaid")]}, status=400)
         if new_status == "completed" and old_status != "completed" and old_status != "in_progress":
             return Response({"status": [staff_text("notstarted")]}, status=400)
         if new_status == "no_show" and old_status != "no_show" and appointment.slot.start - now > timedelta(minutes=15):
@@ -681,6 +685,9 @@ class StaffAppointmentUpdateView(APIView):
             if appointment.started_at is None:
                 appointment.started_at = now
             appointment.finished_at = now
+        if reopening:
+            appointment.finished_at = None
+            appointment.final_price = None
         if restoring:
             appointment.slot.is_booked = True
             appointment.slot.save()
@@ -699,7 +706,7 @@ class StaffAppointmentUpdateView(APIView):
             notify_bill(appointment)
             record_audit(appointment, request.user, "bill", f"{appointment.final_price} ₸")
         if appointment.status != old_status:
-            record_audit(appointment, request.user, "restore" if restoring else "status", f"{old_status} → {appointment.status}")
+            record_audit(appointment, request.user, "restore" if restoring or reopening else "status", f"{old_status} → {appointment.status}")
         if "urgency" in request.data:
             record_audit(appointment, request.user, "urgency", appointment.urgency)
 
@@ -774,13 +781,19 @@ class StaffWalkInView(APIView):
         while TimeSlot.objects.filter(doctor=doctor, start=start).exists():
             start += timedelta(minutes=1)
 
-        conflict = phone_conflict(data["phone"], data["full_name"], data.get("same_person"))
+        conflict, mode = phone_conflict(data["phone"], data["full_name"], data.get("same_person"), staff=True)
         if conflict:
             return Response(conflict, status=400)
         patient, _ = Patient.objects.get_or_create(phone=data["phone"], defaults={"full_name": data["full_name"]})
+        member = None
+        if mode == "other":
+            member = patient.family.filter(full_name__iexact=data["full_name"]).first() or FamilyMember.objects.create(
+                patient=patient, full_name=data["full_name"], relation="other"
+            )
         slot = TimeSlot.objects.create(doctor=doctor, start=start, end=start + step, is_booked=True)
         appointment = Appointment.objects.create(
             patient=patient,
+            family_member=member,
             doctor=doctor,
             slot=slot,
             urgency=data["urgency"],

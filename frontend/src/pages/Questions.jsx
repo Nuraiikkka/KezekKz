@@ -80,7 +80,9 @@ export default function Questions() {
   const answered = !question.required || !isEmpty(value)
   const followupOk = !showFollowup || !followup.required || !isEmpty(followupValue?.trim())
   const canGo = answered && followupOk
-  const textDanger = dangerFlags(answers).length > 0
+  const flags = dangerFlags(answers)
+  const textDanger = flags.length > 0
+  const crisisText = flags.includes('crisis')
   const redFlagChosen = (answers.red_flags || []).some((flag) => flag !== 'none') || textDanger
 
   function setAnswer(key, newValue) {
@@ -163,7 +165,19 @@ export default function Questions() {
         {t('q.step')} {step + 1} {t('q.of')} {questions.length}
       </p>
 
-      {textDanger && question.key !== 'red_flags' && (
+      {crisisText && (
+        <div role="alert" className="mt-3 rounded-2xl bg-sky-700 p-4 text-white">
+          <p className="text-lg font-semibold">{t('crisis.title')}</p>
+          <p className="mt-1 text-sm">{t('crisis.text')}</p>
+          <a href="tel:150" className="mt-3 flex min-h-12 items-center justify-center rounded-xl bg-white px-6 py-2 text-xl font-bold text-sky-800">
+            {t('crisis.call150')}
+          </a>
+          <a href="tel:112" className="mt-2 flex min-h-12 items-center justify-center rounded-xl bg-white/90 px-6 py-2 text-xl font-bold text-red-700">
+            {t('crisis.call112')}
+          </a>
+        </div>
+      )}
+      {textDanger && !crisisText && question.key !== 'red_flags' && (
         <div role="alert" className="mt-3 rounded-2xl bg-red-600 p-4 text-white">
           <p className="font-medium">{t('b.emergency')}</p>
           <a href="tel:103" className="mt-3 flex min-h-14 items-center justify-center rounded-xl bg-white px-6 py-3 text-2xl font-bold text-red-700">

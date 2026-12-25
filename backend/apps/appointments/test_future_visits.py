@@ -257,14 +257,21 @@ class IdentityAndFlowTests(BaseTest):
         self.assertEqual(response.json()["masked_name"], ["Ar*** Te***"])
         self.assertEqual(Appointment.objects.count(), 1)
 
-    def test_other_person_is_refused_and_same_person_is_allowed(self):
+    def test_same_person_needs_a_matching_name(self):
         self.post_booking(self.slots[0], "Aru Test")
-        refused = self.post_booking(self.slots[1], "Another Person", same=False)
-        self.assertEqual(refused.json()["code"], ["phone_other"])
-        allowed = self.post_booking(self.slots[1], "Another Person", same=True)
-        self.assertEqual(allowed.status_code, 201)
-        patient = Appointment.objects.first().patient
-        self.assertEqual(patient.full_name, "Aru Test")
+        faked = self.post_booking(self.slots[1], "Totally Different", same=True)
+        self.assertEqual(faked.json()["code"], ["phone_verify"])
+        ok = self.post_booking(self.slots[1], "Aru Tester", same=True)
+        self.assertEqual(ok.status_code, 201)
+        self.assertEqual(Appointment.objects.first().patient.full_name, "Aru Test")
+
+    def test_other_person_gets_a_separate_card(self):
+        self.post_booking(self.slots[0], "Aru Test")
+        other = self.post_booking(self.slots[1], "Little Kid", same=False)
+        self.assertEqual(other.status_code, 201)
+        appointment = Appointment.objects.order_by("id").last()
+        self.assertEqual(appointment.family_member.full_name, "Little Kid")
+        self.assertEqual(appointment.patient.full_name, "Aru Test")
 
     def test_foreign_booking_does_not_write_into_the_card(self):
         from apps.appointments.models import Patient
@@ -275,12 +282,12 @@ class IdentityAndFlowTests(BaseTest):
             {"clinic": "test", "answers": {**__import__("apps.intake.tests", fromlist=["make_answers"]).make_answers(has_conditions="yes", conditions_text="penicillin allergy")}},
             format="json",
         ).data["id"]
-        self.post_booking(self.slots[1], "Other", same=True, intake_id=intake)
+        self.post_booking(self.slots[1], "Other", same=False, intake_id=intake)
         self.assertEqual(Patient.objects.get().conditions, "")
 
     def test_pin_only_from_first_booking(self):
         self.post_booking(self.slots[0], "Aru Test")
-        self.post_booking(self.slots[1], "Other", same=True)
+        self.post_booking(self.slots[1], "Other", same=False)
         second = Appointment.objects.order_by("id").last()
         first = Appointment.objects.order_by("id").first()
         refused = self.client.post("/api/patient/pin/", {"token": str(second.token), "pin": "4321"}, format="json")
@@ -335,3 +342,33 @@ class IdentityAndFlowTests(BaseTest):
         response = self.client.get(f"/api/staff/queue/?doctor=all&date={day}")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.json()), 1)
+
+    def test_dangerous_phrases(self):
+        from apps.intake.danger import danger_flags
+
+        self.assertIn("anaphylaxis", danger_flags({"reason_text": "Отёк горла после укуса пчелы"}))
+        self.assertIn("crisis", danger_flags({"reason_text": "Не хочу жить"}))
+        self.assertIn("crisis", danger_flags({"reason_text": "нет, не хочу жить"}))
+        self.assertIn("crisis", danger_flags({"reason_text": "өмір сүргім келмейді"}))
+        self.assertEqual(danger_flags({"reason_text": "нет суицидальных мыслей"}), [])
+
+    def test_no_slots_on_holidays_and_done_can_be_undone(self):
+        from datetime import date
+
+        from apps.clinics.holidays import is_holiday
+
+        self.assertTrue(is_holiday(date(2027, 1, 1)))
+        self.assertFalse(is_holiday(date(2027, 1, 4)))
+        self.slots[0].start = timezone.now() + timedelta(minutes=1)
+        self.slots[0].end = self.slots[0].start + timedelta(minutes=15)
+        self.slots[0].save()
+        self.post_booking(self.slots[0], "First Patient", phone="+77010000001")
+        item = Appointment.objects.get()
+        self.staff_login()
+        patch = lambda body: self.client.patch(f"/api/staff/appointments/{item.id}/", body, format="json")
+        patch({"status": "in_progress"})
+        self.assertEqual(patch({"status": "completed", "final_price": 5000}).status_code, 200)
+        undone = patch({"status": "in_progress"})
+        self.assertEqual(undone.status_code, 200)
+        item.refresh_from_db()
+        self.assertIsNone(item.final_price)

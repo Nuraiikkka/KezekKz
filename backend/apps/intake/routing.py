@@ -1,6 +1,6 @@
 from .danger import danger_flags
 
-RED_FLAGS = ["difficulty_breathing", "chest_pain", "severe_bleeding", "neuro_emergency", "unconscious"]
+RED_FLAGS = ["difficulty_breathing", "chest_pain", "severe_bleeding", "neuro_emergency", "unconscious", "anaphylaxis", "crisis"]
 
 
 def all_red_flags(answers):

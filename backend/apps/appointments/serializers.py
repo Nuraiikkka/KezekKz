@@ -5,7 +5,7 @@ from apps.clinics.lang import current_lang
 
 from apps.clinics.models import TimeSlot
 from apps.intake.models import Intake
-from apps.intake.routing import need_emergency
+from apps.intake.routing import all_red_flags, need_emergency
 
 from .identity import is_owner, phone_conflict
 from .models import PAYMENT_METHODS, RECORD_KINDS, Appointment, FamilyMember, MedicalRecord, Patient, Payment
@@ -47,6 +47,8 @@ class PatientInputSerializer(serializers.Serializer):
 
 
 def age_of(birth_date):
+    if birth_date is None:
+        return None
     today = timezone.localdate()
     return today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
 
@@ -121,9 +123,10 @@ class BookingSerializer(serializers.Serializer):
 
         request = self.context.get("request")
         owner_token = request.headers.get("X-Patient-Token", "") if request else ""
-        conflict = phone_conflict(data["patient"]["phone"], data["patient"]["full_name"], data.get("same_person"), owner_token)
+        conflict, mode = phone_conflict(data["patient"]["phone"], data["patient"]["full_name"], data.get("same_person"), owner_token)
         if conflict:
             raise serializers.ValidationError(conflict)
+        data["identity_mode"] = mode
 
         code = data.get("specialty_code") or intake.specialty.code
         if slot.doctor.clinic != intake.clinic or slot.doctor.specialty.code != code:
@@ -152,10 +155,16 @@ class BookingSerializer(serializers.Serializer):
         )
         slot = data["slot"]
 
+        if data.get("identity_mode") == "other" and not data.get("member"):
+            data["member"] = patient.family.filter(full_name__iexact=data["patient"]["full_name"]).first() or FamilyMember.objects.create(
+                patient=patient, full_name=data["patient"]["full_name"], relation="other"
+            )
+            data["foreign"] = True
+
         request = self.context.get("request")
         owner_token = request.headers.get("X-Patient-Token", "") if request else ""
         conditions = data["intake"].answers.get("conditions_text", "")
-        if conditions and not patient.conditions and (created or is_owner(patient, owner_token)):
+        if conditions and not patient.conditions and not data.get("foreign") and (created or is_owner(patient, owner_token)):
             patient.conditions = conditions
             patient.save()
 
@@ -212,6 +221,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
     telegram_connected = serializers.SerializerMethodField()
     has_profile = serializers.SerializerMethodField()
     emergency = serializers.SerializerMethodField()
+    crisis = serializers.SerializerMethodField()
     can_set_pin = serializers.SerializerMethodField()
 
     class Meta:
@@ -237,6 +247,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
             "telegram_connected",
             "has_profile",
             "emergency",
+            "crisis",
             "can_set_pin",
             "clinic",
             "doctor",
@@ -279,6 +290,9 @@ class AppointmentSerializer(serializers.ModelSerializer):
 
     def get_emergency(self, appointment) -> bool:
         return bool(appointment.intake) and need_emergency(appointment.intake.answers)
+
+    def get_crisis(self, appointment) -> bool:
+        return bool(appointment.intake) and "crisis" in all_red_flags(appointment.intake.answers)
 
     def get_can_set_pin(self, appointment) -> bool:
         patient = appointment.patient

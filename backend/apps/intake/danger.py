@@ -1,6 +1,16 @@
 import re
 
 PATTERNS = {
+    "anaphylaxis": [
+        r"отек\w* (горл|язык|лиц|губ|гортан)", r"(горло|язык|лицо|губы) (опух|распух|отек|отёк)", r"сжима\w* горл", r"анафилакс", r"аллергическ\w* шок",
+        r"тамақ\w* іс", r"тіл\w* іс", r"бет\w* іс", r"көмей\w* іс", r"анафилакси",
+        r"(throat|tongue|face|lips?) (is |are )?(swell|swollen|closing)", r"swelling of (the |my )?(throat|tongue|face|lips)", r"anaphyla", r"allergic (shock|reaction).{0,25}(breath|throat)",
+    ],
+    "crisis": [
+        r"не хочу жить", r"жить не хочу", r"хочу умереть", r"покончить с (собой|жизнью)", r"суицид", r"самоубийств", r"хочу себя убить", r"убить себя", r"не вижу смысла жить",
+        r"өмір сүргім келмей", r"өлгім келеді", r"өзімді өлтір", r"өз-өзіме қол жұмса", r"өзіме қол салғым",
+        r"want to die", r"kill myself", r"suicid", r"end my life", r"don'?t want to (live|be alive)", r"no reason to live",
+    ],
     "chest_pain": [
         r"давит\w* (в|на) груд", r"груд\w* (давит|жмет|жмёт|сдавл|болит|жжет|жжёт)", r"боль\w* (в|за) груд",
         r"сердц\w*.{0,15}(болит|давит|сжима|колет)", r"(болит|давит|сжимает|колет).{0,10}сердц", r"инфаркт",
@@ -38,6 +48,9 @@ NEGATIONS = ("нет", "без", "не было", "no ", "not ", "without", "ж�
 TEXT_KEYS = ("reason_text", "symptoms_text", "conditions_text")
 
 
+WORD_PATTERNS = {r"суицид", r"самоубийств", r"suicid"}
+
+
 def danger_flags(answers):
     text = " ".join(str(answers.get(key, "")) for key in TEXT_KEYS).lower().replace("ё", "е")
     found = []
@@ -45,7 +58,7 @@ def danger_flags(answers):
         for pattern in patterns:
             for match in re.finditer(pattern.replace("ё", "е"), text):
                 before = text[max(0, match.start() - 14):match.start()]
-                if any(word in before for word in NEGATIONS):
+                if any(word in before for word in NEGATIONS) and not (flag == "crisis" and pattern not in WORD_PATTERNS):
                     continue
                 if flag not in found:
                     found.append(flag)

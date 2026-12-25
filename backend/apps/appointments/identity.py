@@ -4,14 +4,14 @@ from .models import Patient
 
 TEXTS = {
     "phone_taken": {
-        "ru": "Этот номер уже зарегистрирован. Это тот же человек?",
-        "kk": "Бұл нөмір тіркелген. Бұл сол адам ба?",
-        "en": "This phone number is already registered. Is this the same person?",
+        "ru": "Этот номер уже есть в клинике. Это тот же человек?",
+        "kk": "Бұл нөмір клиникада бар. Бұл сол адам ба?",
+        "en": "This phone number is already in the clinic. Is this the same person?",
     },
-    "phone_other": {
-        "ru": "Номер принадлежит другому человеку. Укажите свой номер телефона.",
-        "kk": "Нөмір басқа адамға тиесілі. Өз телефон нөміріңізді енгізіңіз.",
-        "en": "This number belongs to someone else. Please enter your own phone number.",
+    "phone_verify": {
+        "ru": "Имя не совпадает с владельцем номера. Если вы записываете другого человека (ребёнка, родителя), выберите «Это другой человек». Если это ваш номер, войдите в профиль по PIN или через Telegram.",
+        "kk": "Аты нөмір иесімен сәйкес келмейді. Басқа адамды (бала, ата-ана) жазсаңыз, «Бұл басқа адам» таңдаңыз. Нөмір сіздікі болса, PIN немесе Telegram арқылы кіріңіз.",
+        "en": "The name does not match the owner of this number. If you are booking someone else (a child, a parent), choose \"This is another person\". If the number is yours, log in with your PIN or Telegram.",
     },
 }
 
@@ -24,6 +24,10 @@ def names_match(first, second):
     return normalized(first) == normalized(second)
 
 
+def names_overlap(first, second):
+    return bool(set(normalized(first).split()) & set(normalized(second).split()))
+
+
 def mask_name(name):
     parts = []
     for word in name.split():
@@ -31,19 +35,23 @@ def mask_name(name):
     return " ".join(parts)
 
 
-def phone_conflict(phone, name, same_person, owner_token=""):
-    existing = Patient.objects.filter(phone=phone).first()
-    if existing is None or names_match(existing.full_name, name):
-        return None
-    if owner_token and existing.api_token and owner_token == existing.api_token:
-        return None
-    lang = current_lang()
-    if same_person is None:
-        return {"phone": [TEXTS["phone_taken"][lang]], "code": ["phone_taken"], "masked_name": [mask_name(existing.full_name)]}
-    if same_person is False:
-        return {"phone": [TEXTS["phone_other"][lang]], "code": ["phone_other"]}
-    return None
-
-
 def is_owner(patient, owner_token):
     return bool(owner_token and patient.api_token and owner_token == patient.api_token)
+
+
+def phone_conflict(phone, name, same_person, owner_token="", staff=False):
+    """Returns (error_dict, mode). mode is None, 'same' or 'other'."""
+    existing = Patient.objects.filter(phone=phone).first()
+    if existing is None or names_match(existing.full_name, name):
+        return None, None
+    if is_owner(existing, owner_token):
+        return None, "other" if same_person is False else None
+    lang = current_lang()
+    shown = existing.full_name if staff else mask_name(existing.full_name)
+    if same_person is None:
+        return {"phone": [TEXTS["phone_taken"][lang]], "code": ["phone_taken"], "masked_name": [shown]}, None
+    if same_person is False:
+        return None, "other"
+    if staff or names_overlap(existing.full_name, name):
+        return None, "same"
+    return {"phone": [TEXTS["phone_verify"][lang]], "code": ["phone_verify"], "masked_name": [shown]}, None

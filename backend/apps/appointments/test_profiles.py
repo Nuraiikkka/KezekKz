@@ -130,7 +130,7 @@ class PaymentAtCheckInTests(SmartFeaturesBase):
         result = self.client.post(f"/api/appointments/{token}/pay/", {"method": "apple_pay"}, format="json")
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.data["payment"]["method"], "apple_pay")
-        self.assertEqual(result.data["payment"]["status"], "paid")
+        self.assertEqual(result.data["payment"]["status"], "pending")
 
     def test_cannot_pay_before_check_in(self):
         token = self.book(self.slots[0]).data["token"]

@@ -84,7 +84,7 @@ class PaymentTests(SmartFeaturesBase):
         result = self.pay(token, method="card", card_number="4242 4242 4242 4242")
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.data["payment"]["card_last4"], "4242")
-        self.assertEqual(result.data["payment"]["status"], "paid")
+        self.assertEqual(result.data["payment"]["status"], "pending")
         self.assertNotIn("4242424242424242", str(Payment.objects.values()))
 
     def test_wrong_card_is_rejected(self):
@@ -95,7 +95,7 @@ class PaymentTests(SmartFeaturesBase):
         token = self.completed()
         result = self.pay(token, method="kaspi")
         self.assertEqual(result.data["payment"]["amount"], 8000 if result.data["price"] == 8000 else result.data["price"])
-        self.assertEqual(result.data["payment"]["status"], "paid")
+        self.assertEqual(result.data["payment"]["status"], "pending")
 
     def test_insurance_needs_iin_and_costs_zero(self):
         token = self.completed()
@@ -124,6 +124,9 @@ class PaymentTests(SmartFeaturesBase):
         token = self.completed()
         self.pay(token, method="kaspi")
         self.staff()
+        self.assertEqual(self.client.get("/api/staff/stats/").data["revenue"], 0)
+        appointment = Appointment.objects.get(token=token)
+        self.client.post(f"/api/staff/appointments/{appointment.id}/mark-paid/")
         data = self.client.get("/api/staff/stats/").data
         self.assertEqual(data["revenue"], Payment.objects.get().amount)
 

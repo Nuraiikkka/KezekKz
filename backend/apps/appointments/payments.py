@@ -25,11 +25,13 @@ def create_payment(appointment, method, card_number="", iin="", cashier=False):
 
     if method == "card":
         data["card_last4"] = card_number[-4:]
-        data["status"] = "paid"
-        data["paid_at"] = timezone.now()
+        data["status"] = "paid" if cashier else "pending"
+        if cashier:
+            data["paid_at"] = timezone.now()
     elif method in ["kaspi", "apple_pay", "google_pay"]:
-        data["status"] = "paid"
-        data["paid_at"] = timezone.now()
+        data["status"] = "paid" if cashier else "pending"
+        if cashier:
+            data["paid_at"] = timezone.now()
     elif method == "insurance":
         data["amount"] = 0
         data["status"] = "paid"

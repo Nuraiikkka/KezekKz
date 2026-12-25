@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { QRCodeSVG } from 'qrcode.react'
 import { beep } from '../alert.js'
 import api, { getErrorText } from '../api.js'
 import { StatusBadge } from '../components/Badge.jsx'
@@ -84,9 +85,17 @@ function VoidButton({ id, onVoid }) {
   )
 }
 
-function HistoryButton({ id }) {
+function HistoryButton({ id, status }) {
   const { t, locale } = useLang()
   const [rows, setRows] = useState(null)
+  useEffect(() => {
+    if (!rows) return
+    api
+      .get(`/staff/appointments/${id}/log/`, authHeader())
+      .then((response) => setRows(response.data))
+      .catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status])
   function toggle() {
     if (rows) {
       setRows(null)
@@ -178,6 +187,7 @@ function Dashboard({ onLogout }) {
   const [doctors, setDoctors] = useState([])
   const [ticket, setTicket] = useState(null)
   const [walkConflict, setWalkConflict] = useState(null)
+  const [walkDoctor, setWalkDoctor] = useState('')
   const seenUrgent = useRef(null)
   const [alertNew, setAlertNew] = useState(false)
   const [doctorId, setDoctorId] = useState('')
@@ -270,11 +280,13 @@ function Dashboard({ onLogout }) {
       .catch((err) => setError(getErrorText(err)))
   }
 
+  const allDoctors = doctorId === 'all'
+
   function addWalkIn(event, samePerson = null) {
     if (event) event.preventDefault()
     setWalkError('')
     setWalkConflict(null)
-    const body = { ...walk, doctor: Number(doctorId) }
+    const body = { ...walk, doctor: Number(allDoctors ? walkDoctor || doctors[0]?.id : doctorId) }
     if (samePerson !== null) body.same_person = samePerson
     api
       .post('/staff/walk-in/', body, authHeader())
@@ -337,7 +349,7 @@ function Dashboard({ onLogout }) {
       .catch((err) => setError(getErrorText(err)))
   }
 
-  const allDoctors = doctorId === 'all'
+  const busyWith = (item) => queue.find((other) => other.id !== item.id && other.status === 'in_progress' && other.doctor === item.doctor)
   const active = queue.filter((item) => !['completed', 'no_show'].includes(item.status))
   const urgentCount = active.filter((item) => item.urgency === 'urgent').length
   const waits = active.filter((item) => item.queue.wait_minutes !== null).map((item) => item.queue.wait_minutes)
@@ -430,9 +442,10 @@ function Dashboard({ onLogout }) {
           <p className="text-sm text-slate-700">
             {ticket.patient_name} · {ticket.doctor} · {t('t.room')} {ticket.room}
           </p>
-          <p className="mt-1 break-all text-xs text-slate-500">
-            {window.location.origin}/track/{ticket.token}
-          </p>
+          <div className="mt-2 inline-block rounded-xl border border-slate-200 bg-white p-2">
+            <QRCodeSVG value={`${window.location.origin}/track/${ticket.token}`} size={132} />
+          </div>
+          <p className="text-xs text-slate-500">{t('s.scanticket')}</p>
           <div className="mt-2 flex gap-2 print:hidden">
             <button onClick={() => window.print()} className="btn px-3 py-1 text-sm">
               {t('s.print')}
@@ -445,7 +458,7 @@ function Dashboard({ onLogout }) {
       )}
 
       <div className="mt-3">
-        {(me && me.role === 'doctor') || allDoctors ? null : !walkOpen ? (
+        {me && me.role === 'doctor' ? null : !walkOpen ? (
           <button type="button" onClick={() => setWalkOpen(true)} className="btn">
             + {t('w.add')}
           </button>
@@ -469,15 +482,30 @@ function Dashboard({ onLogout }) {
                 ))}
               </select>
             </label>
+            {allDoctors && (
+              <label className="text-sm text-slate-600 sm:col-span-4">
+                {t('t.doctor')}
+                <select className="input mt-1" value={walkDoctor || (doctors[0] && doctors[0].id)} onChange={(event) => setWalkDoctor(event.target.value)}>
+                  {doctors.map((doctor) => (
+                    <option key={doctor.id} value={doctor.id}>
+                      {doctor.full_name} ({t('sp.' + doctor.specialty, doctor.specialty)})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <p className="text-xs text-slate-500 sm:col-span-4">{t('w.hint')}</p>
             {walkConflict && (
               <div role="alertdialog" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-4">
                 <p className="font-medium">
-                  {t('b.phonetaken')} «{walkConflict}». {t('b.samequestion')}
+                  {t('s.phoneowner')} «{walkConflict}». {t('s.samepatient')}
                 </p>
-                <div className="mt-2 flex gap-2">
+                <div className="mt-2 flex flex-wrap gap-2">
                   <button type="button" onClick={() => addWalkIn(null, true)} className="btn px-3 py-1 text-sm">
-                    {t('b.yessame')}
+                    {t('s.yessame')}
+                  </button>
+                  <button type="button" onClick={() => addWalkIn(null, false)} className="btn-light px-3 py-1 text-sm">
+                    {t('s.another')}
                   </button>
                   <button type="button" onClick={() => setWalkConflict(null)} className="btn-light px-3 py-1 text-sm">
                     {t('b.nosame')}
@@ -552,7 +580,7 @@ function Dashboard({ onLogout }) {
                   {allDoctors && <span className="ml-2 text-xs text-slate-500">· {item.doctor}</span>}
                   {item.for_member && (
                     <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">
-                      {t('rel.' + item.for_member.relation)}, {item.for_member.age} {t('fam.years')}
+                      {t('rel.' + item.for_member.relation)}, {item.for_member.age ? `${item.for_member.age} ${t('fam.years')}` : ''}
                     </span>
                   )}
                 </div>
@@ -648,8 +676,22 @@ function Dashboard({ onLogout }) {
                 </button>
               )}
               {NEXT_STEP[item.status] && (
-                <button onClick={() => update(item.id, { status: NEXT_STEP[item.status] })} className="btn px-4 py-1.5 text-sm">
+                <button
+                  disabled={NEXT_STEP[item.status] === 'in_progress' && Boolean(busyWith(item))}
+                  onClick={() => update(item.id, { status: NEXT_STEP[item.status] })}
+                  className="btn px-4 py-1.5 text-sm"
+                >
                   {t('act.' + NEXT_STEP[item.status])}
+                </button>
+              )}
+              {NEXT_STEP[item.status] === 'in_progress' && busyWith(item) && (
+                <span role="note" className="basis-full text-sm text-amber-700">
+                  {t('s.busywith')} №{busyWith(item).queue_number} {busyWith(item).for_member ? busyWith(item).for_member.name : busyWith(item).patient_name}. {t('s.finishfirst')}
+                </span>
+              )}
+              {item.status === 'completed' && !item.payment && (
+                <button onClick={() => update(item.id, { status: 'in_progress' })} className="btn-light px-3 py-1 text-sm">
+                  {t('s.undodone')}
                 </button>
               )}
               {['booked', 'checked_in'].includes(item.status) && (
@@ -665,7 +707,7 @@ function Dashboard({ onLogout }) {
               <Link to={`/staff/patients/${item.patient_id}`} className="btn-light px-3 py-1 text-sm">
                 {t('s.card')}
               </Link>
-              <HistoryButton id={item.id} />
+              <HistoryButton id={item.id} status={item.status} />
             </div>
 
             {['checked_in', 'in_progress'].includes(item.status) && (

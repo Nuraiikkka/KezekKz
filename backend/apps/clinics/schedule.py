@@ -4,6 +4,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from .models import DoctorTimeOff, TimeSlot
+from .holidays import is_holiday
 
 SLOT_DAYS = 14
 _last_refresh = {"day": None}
@@ -41,7 +42,7 @@ def purge_invalid_slots(doctor, rules, time_off, now):
         rule = rules.get(local.weekday())
         start_min = local.hour * 60 + local.minute
         end_min = start_min + int((slot.end - slot.start).total_seconds() // 60)
-        ok = rule is not None and start_min >= _minutes(rule[0]) and end_min <= _minutes(rule[1])
+        ok = rule is not None and not is_holiday(local.date()) and start_min >= _minutes(rule[0]) and end_min <= _minutes(rule[1])
         if ok and _blocked(rule[2], rule[3], local.date(), start_min, end_min, time_off):
             ok = False
         if not ok:
@@ -66,7 +67,7 @@ def ensure_slots(doctor, days=SLOT_DAYS):
     for offset in range(days):
         day = today + timedelta(days=offset)
         rule = rules.get(day.weekday())
-        if rule is None:
+        if rule is None or is_holiday(day):
             continue
         start_t, end_t, b_start, b_end = rule
         cursor = _minutes(start_t)

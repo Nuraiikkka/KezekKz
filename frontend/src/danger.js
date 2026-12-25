@@ -18,7 +18,8 @@ export function dangerFlags(answers) {
       const match = pattern.exec(text)
       if (!match) continue
       const before = text.slice(Math.max(0, match.index - 14), match.index)
-      if (data.negations.some((word) => before.includes(word))) continue
+      const negated = data.negations.some((word) => before.includes(word))
+      if (negated && !(flag === 'crisis' && !data.words.includes(pattern.source))) continue
       found.push(flag)
       break
     }

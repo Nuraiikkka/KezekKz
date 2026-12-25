@@ -43,7 +43,7 @@ RELATIONS = [
 class FamilyMember(models.Model):
     patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="family")
     full_name = models.CharField(max_length=200)
-    birth_date = models.DateField()
+    birth_date = models.DateField(null=True, blank=True)
     relation = models.CharField(max_length=20, choices=RELATIONS, default="child")
     created_at = models.DateTimeField(auto_now_add=True)
 
