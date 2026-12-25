@@ -5,7 +5,9 @@ from apps.clinics.lang import current_lang
 
 from apps.clinics.models import TimeSlot
 from apps.intake.models import Intake
+from apps.intake.routing import need_emergency
 
+from .identity import is_owner, phone_conflict
 from .models import PAYMENT_METHODS, RECORD_KINDS, Appointment, FamilyMember, MedicalRecord, Patient, Payment
 from .payments import luhn_ok
 from .queue import get_no_show_risk, get_queue_info, next_queue_number
@@ -76,12 +78,22 @@ class NeedsSerializer(serializers.Serializer):
     language = serializers.ChoiceField(choices=["", "ru", "kk", "en"], required=False, allow_blank=True, default="")
 
 
+SLOT_TEXTS = {
+    "missing": {"ru": "Время не найдено.", "kk": "Уақыт табылмады.", "en": "Slot not found."},
+    "taken": {"ru": "Это время уже занято. Выберите другое.", "kk": "Бұл уақыт бос емес. Басқасын таңдаңыз.", "en": "This slot is not free anymore."},
+    "past": {"ru": "Это время уже прошло.", "kk": "Бұл уақыт өтіп кетті.", "en": "This slot is in the past."},
+    "inactive": {"ru": "Этот врач сейчас не принимает.", "kk": "Бұл дәрігер қазір қабылдамайды.", "en": "This doctor is not taking visits now."},
+    "other": {"ru": "Это время у другого специалиста.", "kk": "Бұл уақыт басқа маманға тиесілі.", "en": "This slot is for another specialist."},
+}
+
+
 class BookingSerializer(serializers.Serializer):
     intake_id = serializers.IntegerField()
     slot_id = serializers.IntegerField()
     specialty_code = serializers.CharField(required=False)
     patient = PatientInputSerializer()
     family_member_id = serializers.IntegerField(required=False, allow_null=True)
+    same_person = serializers.BooleanField(required=False, allow_null=True, default=None)
     needs = NeedsSerializer(required=False)
 
     def validate(self, data):
@@ -96,19 +108,26 @@ class BookingSerializer(serializers.Serializer):
             }
             raise serializers.ValidationError({"intake_id": texts[current_lang()], "code": "intake_used"})
 
+        lang = current_lang()
         slot = TimeSlot.objects.filter(id=data["slot_id"]).first()
         if slot is None:
-            raise serializers.ValidationError({"slot_id": "Slot not found."})
+            raise serializers.ValidationError({"slot_id": SLOT_TEXTS["missing"][lang]})
         if slot.is_booked:
-            raise serializers.ValidationError({"slot_id": "This slot is not free anymore."})
+            raise serializers.ValidationError({"slot_id": SLOT_TEXTS["taken"][lang], "code": "slot_taken"})
         if slot.start < timezone.now():
-            raise serializers.ValidationError({"slot_id": "This slot is in the past."})
+            raise serializers.ValidationError({"slot_id": SLOT_TEXTS["past"][lang], "code": "slot_taken"})
         if not slot.doctor.is_active or not slot.doctor.specialty.is_active:
-            raise serializers.ValidationError({"slot_id": "This doctor is not taking visits now."})
+            raise serializers.ValidationError({"slot_id": SLOT_TEXTS["inactive"][lang], "code": "slot_taken"})
+
+        request = self.context.get("request")
+        owner_token = request.headers.get("X-Patient-Token", "") if request else ""
+        conflict = phone_conflict(data["patient"]["phone"], data["patient"]["full_name"], data.get("same_person"), owner_token)
+        if conflict:
+            raise serializers.ValidationError(conflict)
 
         code = data.get("specialty_code") or intake.specialty.code
         if slot.doctor.clinic != intake.clinic or slot.doctor.specialty.code != code:
-            raise serializers.ValidationError({"slot_id": "This slot is for another specialist."})
+            raise serializers.ValidationError({"slot_id": SLOT_TEXTS["other"][lang]})
 
         member_id = data.get("family_member_id")
         if member_id:
@@ -133,8 +152,10 @@ class BookingSerializer(serializers.Serializer):
         )
         slot = data["slot"]
 
+        request = self.context.get("request")
+        owner_token = request.headers.get("X-Patient-Token", "") if request else ""
         conditions = data["intake"].answers.get("conditions_text", "")
-        if conditions and not patient.conditions:
+        if conditions and not patient.conditions and (created or is_owner(patient, owner_token)):
             patient.conditions = conditions
             patient.save()
 
@@ -190,6 +211,8 @@ class AppointmentSerializer(serializers.ModelSerializer):
     offer = serializers.SerializerMethodField()
     telegram_connected = serializers.SerializerMethodField()
     has_profile = serializers.SerializerMethodField()
+    emergency = serializers.SerializerMethodField()
+    can_set_pin = serializers.SerializerMethodField()
 
     class Meta:
         model = Appointment
@@ -213,6 +236,8 @@ class AppointmentSerializer(serializers.ModelSerializer):
             "offer",
             "telegram_connected",
             "has_profile",
+            "emergency",
+            "can_set_pin",
             "clinic",
             "doctor",
             "room",
@@ -252,6 +277,16 @@ class AppointmentSerializer(serializers.ModelSerializer):
     def get_queue(self, appointment) -> QueueInfoSerializer:
         return get_queue_info(appointment)
 
+    def get_emergency(self, appointment) -> bool:
+        return bool(appointment.intake) and need_emergency(appointment.intake.answers)
+
+    def get_can_set_pin(self, appointment) -> bool:
+        patient = appointment.patient
+        if patient.pin_hash:
+            return False
+        first = patient.appointments.order_by("id").values_list("id", flat=True).first()
+        return first == appointment.id
+
     def get_has_profile(self, appointment) -> bool:
         return bool(appointment.patient.pin_hash)
 
@@ -286,7 +321,7 @@ class StaffAppointmentSerializer(AppointmentSerializer):
 
     def get_intake_summary(self, appointment) -> dict:
         answers = appointment.intake.answers if appointment.intake else {}
-        keys = ["reason", "reason_text", "duration", "pain_level", "symptoms", "symptoms_text", "has_conditions", "conditions_text", "visit_type"]
+        keys = ["age_group", "reason", "reason_text", "duration", "pain_level", "symptoms", "symptoms_text", "has_conditions", "conditions_text", "visit_type"]
         return {key: answers.get(key) for key in keys if answers.get(key) not in (None, "", [])}
 
 

@@ -31,6 +31,8 @@ export default function PinCard({ appointment, token }) {
       .catch((err) => setError(getErrorText(err)))
   }
 
+  if (!done && !loggedIn && !appointment.has_profile && !appointment.can_set_pin) return null
+
   if (done || loggedIn || appointment.has_profile) {
     return (
       <div className="card mt-4 flex items-center justify-between gap-3 text-sm">
@@ -48,11 +50,12 @@ export default function PinCard({ appointment, token }) {
       <p className="mt-1 text-sm text-slate-600">{t('pin.text')}</p>
       <div className="mt-3 flex gap-2">
         <input
-          className="input"
+          className="input min-w-0"
+          aria-label={t('pin.ph')}
           type="password"
           inputMode="numeric"
           maxLength={6}
-          placeholder={t('pin.ph')}
+          placeholder="PIN"
           value={pin}
           onChange={(event) => setPin(event.target.value)}
         />

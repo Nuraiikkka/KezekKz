@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import api, { getErrorText } from '../api.js'
 import EmptyState from '../components/EmptyState.jsx'
 import Steps from '../components/Steps.jsx'
+import { dangerFlags } from '../danger.js'
 import { useLang } from '../i18n.jsx'
 
 const RED_KEY = 'kezek-answers-'
@@ -79,7 +80,8 @@ export default function Questions() {
   const answered = !question.required || !isEmpty(value)
   const followupOk = !showFollowup || !followup.required || !isEmpty(followupValue?.trim())
   const canGo = answered && followupOk
-  const redFlagChosen = (answers.red_flags || []).some((flag) => flag !== 'none')
+  const textDanger = dangerFlags(answers).length > 0
+  const redFlagChosen = (answers.red_flags || []).some((flag) => flag !== 'none') || textDanger
 
   function setAnswer(key, newValue) {
     const next = { ...answers, [key]: newValue }
@@ -160,6 +162,15 @@ export default function Questions() {
       <p className="text-sm text-slate-500">
         {t('q.step')} {step + 1} {t('q.of')} {questions.length}
       </p>
+
+      {textDanger && question.key !== 'red_flags' && (
+        <div role="alert" className="mt-3 rounded-2xl bg-red-600 p-4 text-white">
+          <p className="font-medium">{t('b.emergency')}</p>
+          <a href="tel:103" className="mt-3 flex min-h-14 items-center justify-center rounded-xl bg-white px-6 py-3 text-2xl font-bold text-red-700">
+            {t('q.call103')}
+          </a>
+        </div>
+      )}
 
       <div className="card mt-3">
         <h2 className="mb-4 text-lg font-semibold">{t('question.' + question.key, question.text)}</h2>

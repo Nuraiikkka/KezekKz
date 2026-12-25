@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import api, { getErrorText, mediaUrl } from '../api.js'
 import { StatusBadge, UrgencyBadge } from '../components/Badge.jsx'
 import BackLink from '../components/BackLink.jsx'
@@ -146,11 +146,20 @@ export default function Track() {
   const queue = appointment.queue
   const step = FLOW.indexOf(appointment.status)
   const finished = ['cancelled', 'no_show'].includes(appointment.status)
+  const minutesToVisit = (new Date(appointment.slot_start).getTime() - Date.now()) / 60000
   const showNumber = ['booked', 'checked_in', 'in_progress'].includes(appointment.status) && queue.is_today
 
   return (
     <div>
       <BackLink to="/my" />
+      {appointment.emergency && !['completed', 'cancelled', 'no_show'].includes(appointment.status) && (
+        <div role="alert" className="mb-4 rounded-2xl bg-red-600 p-4 text-white">
+          <p className="font-medium">{t('t.emergency')}</p>
+          <a href="tel:103" className="mt-3 flex min-h-14 items-center justify-center rounded-xl bg-white px-6 py-3 text-2xl font-bold text-red-700">
+            {t('q.call103')}
+          </a>
+        </div>
+      )}
       {almostTurn && (
         <div className="mb-4 rounded-2xl bg-amber-100 p-4 font-medium text-amber-900">
           {t('t.soon')} {appointment.room}.
@@ -164,7 +173,7 @@ export default function Track() {
         {showNumber && <p className="text-7xl font-bold text-brand-700">{appointment.queue_number}</p>}
         <div className="mt-2 flex justify-center gap-2">
           <StatusBadge status={appointment.status} />
-          <UrgencyBadge urgency={appointment.urgency} />
+          {!finished && <UrgencyBadge urgency={appointment.urgency} />}
         </div>
 
         {!finished && (
@@ -253,7 +262,7 @@ export default function Track() {
         </p>
       </div>
 
-      <LeaveTime appointment={appointment} />
+      {!appointment.emergency && <LeaveTime appointment={appointment} />}
 
       {['booked', 'checked_in'].includes(appointment.status) && (
         <div className="card mt-4 text-sm">
@@ -381,32 +390,44 @@ export default function Track() {
 
       <p className="mt-4 text-xs text-slate-500">{t('t.refresh')}</p>
 
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button onClick={copyLink} className="btn-light">
-          {copied ? t('t.copied') : t('t.copy')}
-        </button>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         {appointment.status === 'booked' && !appointment.patient_confirmed && (
           <button onClick={confirmVisit} className="btn">
             {t('t.confirmcome')}
           </button>
         )}
-        {appointment.status === 'booked' && (
+        {appointment.status === 'booked' && minutesToVisit <= 60 && (
           <button onClick={arrive} className="btn">
             {t('t.arrive')}
           </button>
         )}
-        {!finished && appointment.status !== 'completed' && (
-          <button onClick={addToCalendar} className="btn-light">
-            {t('t.calendar')}
-          </button>
-        )}
         <Reschedule appointment={appointment} token={token} onMoved={setAppointment} />
-        {appointment.status === 'booked' && (
-          <button onClick={cancel} className="btn-light border-red-200 text-red-600">
-            {t('t.cancel')}
-          </button>
+        {['cancelled', 'no_show'].includes(appointment.status) && (
+          <Link to={`/clinics/${appointment.clinic_slug}/questions`} className="btn">
+            {t('t.again')}
+          </Link>
         )}
       </div>
+      {appointment.status === 'booked' && minutesToVisit > 60 && <p className="mt-2 text-xs text-slate-500">{t('t.checkinsoon')}</p>}
+
+      <details className="mt-3 text-sm">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-slate-200 px-4 text-slate-700">{t('t.more')}</summary>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button onClick={copyLink} className="btn-light">
+            {copied ? t('t.copied') : t('t.copy')}
+          </button>
+          {!finished && appointment.status !== 'completed' && (
+            <button onClick={addToCalendar} className="btn-light">
+              {t('t.calendar')}
+            </button>
+          )}
+          {appointment.status === 'booked' && (
+            <button onClick={cancel} className="btn-light border-red-200 text-red-600">
+              {t('t.cancel')}
+            </button>
+          )}
+        </div>
+      </details>
     </div>
   )
 }

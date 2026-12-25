@@ -1,5 +1,6 @@
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { beep } from '../alert.js'
 import api, { getErrorText } from '../api.js'
 import { StatusBadge } from '../components/Badge.jsx'
 import ConfirmCash from '../components/ConfirmCash.jsx'
@@ -8,7 +9,7 @@ import { addDays, clearStaffSession, loadFilters, saveFilters, saveStaffSession,
 
 const URGENCY = ['routine', 'priority', 'urgent']
 
-const STATUS_BUTTONS = ['checked_in', 'in_progress', 'completed', 'no_show']
+const NEXT_STEP = { booked: 'checked_in', checked_in: 'in_progress', in_progress: 'completed' }
 
 const MAX_PRICE = 500000
 
@@ -19,6 +20,7 @@ function authHeader() {
 function BillForm({ item, onSet }) {
   const { t } = useLang()
   const [price, setPrice] = useState(String(item.price))
+  const [sure, setSure] = useState(false)
   const valid = price !== '' && Number(price) >= 0 && Number(price) <= MAX_PRICE
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -32,13 +34,55 @@ function BillForm({ item, onSet }) {
         onChange={(event) => setPrice(event.target.value)}
         className="input w-32 py-1"
       />
-      <button disabled={!valid} onClick={() => onSet(item.id, Number(price))} className="btn px-3 py-1 text-sm">
-        {t('s.billnow')}
-      </button>
+      {!sure ? (
+        <button disabled={!valid} onClick={() => setSure(true)} className="btn px-3 py-1 text-sm">
+          {t('s.billnow')}
+        </button>
+      ) : (
+        <>
+          <span className="font-medium">
+            {t('s.confirmbill')} {Number(price).toLocaleString('ru-RU')} ₸?
+          </span>
+          <button onClick={() => onSet(item.id, Number(price))} className="btn px-3 py-1 text-sm">
+            {t('s.yes')}
+          </button>
+          <button onClick={() => setSure(false)} className="btn-light px-3 py-1 text-sm">
+            {t('s.no')}
+          </button>
+        </>
+      )}
+      {!valid && <span role="alert" className="basis-full text-sm text-red-600">{t('s.maxprice')}</span>}
     </div>
   )
 }
 
+
+function prettyDetail(detail, t) {
+  return String(detail || '').replace(/\b(booked|checked_in|in_progress|completed|no_show|cancelled)\b/g, (word) => t('status.' + word, word))
+}
+
+function VoidButton({ id, onVoid }) {
+  const { t } = useLang()
+  const [sure, setSure] = useState(false)
+  if (!sure) {
+    return (
+      <button onClick={() => setSure(true)} className="btn-light border-red-200 px-3 py-1 text-sm text-red-600">
+        {t('s.voidbill')}
+      </button>
+    )
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="font-medium">{t('s.confirmvoid')}</span>
+      <button onClick={() => onVoid(id)} className="btn px-3 py-1 text-sm">
+        {t('s.yes')}
+      </button>
+      <button onClick={() => setSure(false)} className="btn-light px-3 py-1 text-sm">
+        {t('s.no')}
+      </button>
+    </span>
+  )
+}
 
 function HistoryButton({ id }) {
   const { t, locale } = useLang()
@@ -63,7 +107,7 @@ function HistoryButton({ id }) {
           {rows.length === 0 && <p>{t('s.nohistory')}</p>}
           {rows.map((row, index) => (
             <p key={index}>
-              {new Date(row.at).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })} · {row.actor} · {t('log.' + row.action, row.action)} {row.detail}
+              {new Date(row.at).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })} · {row.actor} · {t('log.' + row.action, row.action)} {prettyDetail(row.detail, t)}
             </p>
           ))}
         </div>
@@ -130,8 +174,12 @@ function Login({ onLogin }) {
 }
 
 function Dashboard({ onLogout }) {
-  const { t, reasonText, locale } = useLang()
+  const { t, reasonText, locale, lang } = useLang()
   const [doctors, setDoctors] = useState([])
+  const [ticket, setTicket] = useState(null)
+  const [walkConflict, setWalkConflict] = useState(null)
+  const seenUrgent = useRef(null)
+  const [alertNew, setAlertNew] = useState(false)
   const [doctorId, setDoctorId] = useState('')
   const [me, setMe] = useState(null)
   const [walkOpen, setWalkOpen] = useState(false)
@@ -166,7 +214,7 @@ function Dashboard({ onLogout }) {
         setDelay(chosen.delay_minutes)
       }
     })
-  }, [me])
+  }, [me, lang])
 
   useEffect(() => {
     if (!doctorId) return
@@ -181,6 +229,12 @@ function Dashboard({ onLogout }) {
       .then((response) => {
         setQueue(response.data)
         setError('')
+        const urgentIds = response.data.filter((row) => row.urgency === 'urgent' && !['completed', 'cancelled', 'no_show'].includes(row.status)).map((row) => row.id)
+        if (seenUrgent.current && urgentIds.some((id) => !seenUrgent.current.includes(id))) {
+          setAlertNew(true)
+          beep()
+        }
+        seenUrgent.current = urgentIds
       })
       .catch((err) => {
         if (err.response && err.response.status === 401) {
@@ -216,27 +270,37 @@ function Dashboard({ onLogout }) {
       .catch((err) => setError(getErrorText(err)))
   }
 
-  function addWalkIn(event) {
-    event.preventDefault()
+  function addWalkIn(event, samePerson = null) {
+    if (event) event.preventDefault()
     setWalkError('')
+    setWalkConflict(null)
+    const body = { ...walk, doctor: Number(doctorId) }
+    if (samePerson !== null) body.same_person = samePerson
     api
-      .post('/staff/walk-in/', { ...walk, doctor: Number(doctorId) }, authHeader())
-      .then(() => {
+      .post('/staff/walk-in/', body, authHeader())
+      .then((response) => {
+        setTicket(response.data)
         setWalk({ full_name: '', phone: '', urgency: 'routine' })
         setWalkOpen(false)
         setDate(new Date().toLocaleDateString('sv-SE'))
         load()
       })
-      .catch((err) => setWalkError(getErrorText(err)))
+      .catch((err) => {
+        const data = (err.response && err.response.data) || {}
+        const code = Array.isArray(data.code) ? data.code[0] : data.code
+        if (code === 'phone_taken') {
+          setWalkConflict(Array.isArray(data.masked_name) ? data.masked_name[0] : data.masked_name)
+          return
+        }
+        setWalkError(getErrorText(err))
+      })
   }
 
   function setPrice(id, price) {
-    if (!window.confirm(`${t('s.confirmbill')} ${price.toLocaleString('ru-RU')} ₸?`)) return
     update(id, { status: 'completed', final_price: price })
   }
 
   function voidBill(id) {
-    if (!window.confirm(t('s.confirmvoid'))) return
     api
       .post(`/staff/appointments/${id}/void-bill/`, {}, authHeader())
       .then(load)
@@ -249,6 +313,9 @@ function Dashboard({ onLogout }) {
 
   function changeDoctor(id) {
     setDoctorId(id)
+    setError('')
+    setWalkError('')
+    setWalkConflict(null)
     const doctor = doctors.find((item) => String(item.id) === id)
     setDelay(doctor ? doctor.delay_minutes : 0)
   }
@@ -263,13 +330,15 @@ function Dashboard({ onLogout }) {
     api
       .patch(`/staff/doctors/${doctorId}/`, { delay_minutes: Number(delay) }, authHeader())
       .then(() => {
+        setError('')
         setDoctors(doctors.map((item) => (String(item.id) === doctorId ? { ...item, delay_minutes: Number(delay) } : item)))
         load()
       })
       .catch((err) => setError(getErrorText(err)))
   }
 
-  const active = queue.filter((item) => item.status !== 'completed')
+  const allDoctors = doctorId === 'all'
+  const active = queue.filter((item) => !['completed', 'no_show'].includes(item.status))
   const urgentCount = active.filter((item) => item.urgency === 'urgent').length
   const waits = active.filter((item) => item.queue.wait_minutes !== null).map((item) => item.queue.wait_minutes)
   const averageWait = waits.length ? Math.round(waits.reduce((a, b) => a + b, 0) / waits.length) : 0
@@ -295,10 +364,11 @@ function Dashboard({ onLogout }) {
 
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <select
-          className="input w-auto"
+          className="input w-full min-w-0 sm:w-auto sm:max-w-md"
           value={doctorId}
           onChange={(event) => changeDoctor(event.target.value)}
         >
+          {me && me.role !== 'doctor' && doctors.length > 1 && <option value="all">{t('s.alldoctors')}</option>}
           {doctors.map((doctor) => (
             <option key={doctor.id} value={doctor.id}>
               {doctor.full_name} ({t('sp.' + doctor.specialty, doctor.specialty)}){multiClinic ? ` · ${doctor.clinic}` : ''}
@@ -331,24 +401,51 @@ function Dashboard({ onLogout }) {
             )
           })}
         </div>
-        <label className="text-sm text-slate-600">
-          {t('s.late')}
-          <input
-            type="number"
-            min="0"
-            max="240"
-            className="input ml-2 w-20 py-1"
-            value={delay}
-            onChange={(event) => setDelay(event.target.value)}
-          />
-        </label>
-        <button onClick={saveDelay} className="btn-light">
-          {t('s.save')}
-        </button>
+        {!allDoctors && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-sm text-slate-600">
+            <label className="flex items-center gap-2">
+              {t('s.late')}
+              <input type="number" min="0" max="240" className="input w-20 py-1" value={delay} onChange={(event) => setDelay(event.target.value)} />
+            </label>
+            <button onClick={saveDelay} className="btn-light px-3 py-1">
+              {t('s.savedelay')}
+            </button>
+          </div>
+        )}
       </div>
 
+      {alertNew && (
+        <div role="alert" className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-red-600 px-4 py-3 text-white">
+          <span className="font-semibold">⚠ {t('s.newurgent')}</span>
+          <button onClick={() => setAlertNew(false)} className="rounded-lg bg-white px-3 py-1 text-sm font-medium text-red-700">
+            {t('s.seen')}
+          </button>
+        </div>
+      )}
+
+      {ticket && (
+        <div className="card mt-3 border-emerald-300 bg-emerald-50 print:border-0">
+          <h2 className="font-semibold">{t('s.ticket')}</h2>
+          <p className="mt-1 text-3xl font-bold text-brand-700">№ {ticket.queue_number}</p>
+          <p className="text-sm text-slate-700">
+            {ticket.patient_name} · {ticket.doctor} · {t('t.room')} {ticket.room}
+          </p>
+          <p className="mt-1 break-all text-xs text-slate-500">
+            {window.location.origin}/track/{ticket.token}
+          </p>
+          <div className="mt-2 flex gap-2 print:hidden">
+            <button onClick={() => window.print()} className="btn px-3 py-1 text-sm">
+              {t('s.print')}
+            </button>
+            <button onClick={() => setTicket(null)} className="btn-light px-3 py-1 text-sm">
+              {t('c.close')}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="mt-3">
-        {me && me.role === 'doctor' ? null : !walkOpen ? (
+        {(me && me.role === 'doctor') || allDoctors ? null : !walkOpen ? (
           <button type="button" onClick={() => setWalkOpen(true)} className="btn">
             + {t('w.add')}
           </button>
@@ -373,6 +470,21 @@ function Dashboard({ onLogout }) {
               </select>
             </label>
             <p className="text-xs text-slate-500 sm:col-span-4">{t('w.hint')}</p>
+            {walkConflict && (
+              <div role="alertdialog" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-4">
+                <p className="font-medium">
+                  {t('b.phonetaken')} «{walkConflict}». {t('b.samequestion')}
+                </p>
+                <div className="mt-2 flex gap-2">
+                  <button type="button" onClick={() => addWalkIn(null, true)} className="btn px-3 py-1 text-sm">
+                    {t('b.yessame')}
+                  </button>
+                  <button type="button" onClick={() => setWalkConflict(null)} className="btn-light px-3 py-1 text-sm">
+                    {t('b.nosame')}
+                  </button>
+                </div>
+              </div>
+            )}
             {walkError && <p role="alert" className="text-sm text-red-600 sm:col-span-4">{walkError}</p>}
             <div className="flex gap-2 sm:col-span-4">
               <button className="btn">{t('w.save')}</button>
@@ -432,6 +544,12 @@ function Dashboard({ onLogout }) {
               <div>
                 <div className="font-medium">
                   #{item.queue_number} {item.for_member ? item.for_member.name : item.patient_name}
+                  {item.intake_summary.age_group && (
+                    <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                      {t('o.' + item.intake_summary.age_group, item.intake_summary.age_group)}
+                    </span>
+                  )}
+                  {allDoctors && <span className="ml-2 text-xs text-slate-500">· {item.doctor}</span>}
                   {item.for_member && (
                     <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">
                       {t('rel.' + item.for_member.relation)}, {item.for_member.age} {t('fam.years')}
@@ -529,11 +647,16 @@ function Dashboard({ onLogout }) {
                   {t('s.confirmurg')}
                 </button>
               )}
-              {!['completed', 'cancelled', 'no_show'].includes(item.status) && STATUS_BUTTONS.map((status) => (
-                <button key={status} onClick={() => update(item.id, { status })} className="btn-light px-3 py-1 text-sm">
-                  {t('act.' + status)}
+              {NEXT_STEP[item.status] && (
+                <button onClick={() => update(item.id, { status: NEXT_STEP[item.status] })} className="btn px-4 py-1.5 text-sm">
+                  {t('act.' + NEXT_STEP[item.status])}
                 </button>
-              ))}
+              )}
+              {['booked', 'checked_in'].includes(item.status) && (
+                <button onClick={() => update(item.id, { status: 'no_show' })} className="btn-light px-3 py-1 text-sm">
+                  {t('act.no_show')}
+                </button>
+              )}
               {item.status === 'no_show' && (
                 <button onClick={() => restore(item.id)} className="btn px-3 py-1 text-sm">
                   {t('s.restore')}
@@ -557,9 +680,7 @@ function Dashboard({ onLogout }) {
                     <p className="text-slate-600">
                       {t('s.billed')}: {item.price.toLocaleString('ru-RU')} ₸ · {t('s.waitpay')}
                     </p>
-                    <button onClick={() => voidBill(item.id)} className="btn-light border-red-200 px-3 py-1 text-sm text-red-600">
-                      {t('s.voidbill')}
-                    </button>
+                    <VoidButton id={item.id} onVoid={voidBill} />
                   </div>
                 )}
                 {item.payment && item.payment.status === 'paid' && (

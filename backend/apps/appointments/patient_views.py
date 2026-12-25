@@ -7,6 +7,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
+from apps.clinics.lang import current_lang
 from apps.clinics.permissions import IsClinicAdmin, IsDoctorRole, IsStaff
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -103,6 +104,14 @@ class PatientSetPinView(APIView):
         patient = appointment.patient
         if patient.pin_hash:
             return Response({"pin": ["The profile already has a PIN. Please log in."]}, status=400)
+        first = patient.appointments.order_by("id").values_list("id", flat=True).first()
+        if first != appointment.id:
+            texts = {
+                "ru": "Профиль нельзя создать по этой записи. Войдите через Telegram, там номер подтверждается.",
+                "kk": "Бұл жазылу арқылы профиль жасау мүмкін емес. Telegram арқылы кіріңіз, онда нөмір расталады.",
+                "en": "A profile cannot be created from this booking. Log in with Telegram, where the number is verified.",
+            }
+            return Response({"pin": [texts[current_lang()]]}, status=403)
 
         patient.pin_hash = make_password(serializer.validated_data["pin"])
         patient.save()
@@ -122,8 +131,17 @@ class PatientRegisterView(APIView):
         patient, created = Patient.objects.get_or_create(phone=data["phone"], defaults={"full_name": data["full_name"]})
         if patient.pin_hash:
             return Response({"phone": ["A profile with this phone already exists. Please log in."]}, status=400)
+        same_first = patient.full_name.split()[:1] and data["full_name"].split()[:1] and patient.full_name.split()[0].casefold() == data["full_name"].split()[0].casefold()
+        if not created and not patient.reset_open and not same_first and (patient.appointments.exists() or patient.records.exists()):
+            texts = {
+                "ru": "Этот номер уже есть в клинике. Войдите через Telegram, там номер подтверждается.",
+                "kk": "Бұл нөмір клиникада бар. Telegram арқылы кіріңіз, онда нөмір расталады.",
+                "en": "This number is already known to the clinic. Log in with Telegram, where the number is verified.",
+            }
+            return Response({"phone": [texts[current_lang()]]}, status=403)
 
         patient.pin_hash = make_password(data["pin"])
+        patient.reset_open = False
         if not patient.full_name:
             patient.full_name = data["full_name"]
         patient.save()
@@ -250,5 +268,6 @@ class StaffResetPinView(APIView):
         patient = get_object_or_404(Patient, id=pk)
         patient.pin_hash = ""
         patient.api_token = ""
+        patient.reset_open = True
         patient.save()
         return Response(card(patient, staff=True))

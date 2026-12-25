@@ -9,6 +9,7 @@ export default function Board() {
   const [clinic, setClinic] = useState(null)
   const [clinics, setClinics] = useState([])
   const [filter, setFilter] = useState('all')
+  const [showIdle, setShowIdle] = useState(false)
 
   useEffect(() => {
     api.get('/clinics/').then((response) => {
@@ -33,7 +34,10 @@ export default function Board() {
       specialties.push([row.specialty_code, row.specialty])
     }
   })
-  const shown = filter === 'all' ? rows : rows.filter((row) => row.specialty_code === filter)
+  const bySpecialty = filter === 'all' ? rows : rows.filter((row) => row.specialty_code === filter)
+  const busy = (row) => Boolean(row.now_serving) || row.next.length > 0
+  const idle = bySpecialty.filter((row) => !busy(row))
+  const shown = showIdle ? bySpecialty : bySpecialty.filter(busy)
 
   return (
     <div>
@@ -110,6 +114,12 @@ export default function Board() {
           </div>
         ))}
       </div>
+      {shown.length === 0 && <p className="text-center text-slate-500">{t('board.nobody')}</p>}
+      {idle.length > 0 && (
+        <button onClick={() => setShowIdle(!showIdle)} className="btn-light mx-auto mt-4 block">
+          {showIdle ? t('board.hideidle') : `${t('board.showidle')} (${idle.length})`}
+        </button>
+      )}
       <p className="mt-4 text-center text-xs text-slate-500">{t('board.hint')}</p>
     </div>
   )

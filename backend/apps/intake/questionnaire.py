@@ -47,7 +47,7 @@ def build_questions(clinic=None):
             "key": "age_group",
             "text": "How old is the patient?",
             "type": "single_choice",
-            "required": False,
+            "required": True,
             "options": [
                 {"value": "child", "label": "Child (under 18)"},
                 {"value": "adult", "label": "Adult (18-64)"},

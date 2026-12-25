@@ -19,6 +19,7 @@ export default function StaffHeader() {
   const navigate = useNavigate()
   const [loggedIn, setLoggedIn] = useState(hasToken)
   const [role, setRole] = useState(getStaffRole)
+  const [menu, setMenu] = useState(false)
 
   useEffect(() => {
     function refresh() {
@@ -42,7 +43,7 @@ export default function StaffHeader() {
   }, [loggedIn])
 
   function linkClass({ isActive }) {
-    return `whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm ${
+    return `whitespace-nowrap rounded-lg px-2.5 py-2 text-sm ${
       isActive ? 'bg-white/20 font-medium text-white' : 'text-brand-100 hover:bg-white/10'
     }`
   }
@@ -60,8 +61,8 @@ export default function StaffHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-10 bg-brand-900 text-white print:hidden">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3">
+    <header className="z-10 bg-brand-900 text-white sm:sticky sm:top-0 print:hidden">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2 sm:px-4 sm:py-3 lg:flex-nowrap">
         <Link to="/staff" className="flex items-center gap-2 text-lg font-semibold">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-brand-700">K</span>
           KezekKz
@@ -69,7 +70,12 @@ export default function StaffHeader() {
             {loggedIn ? t('role.' + role) : t('nav.badge')}
           </span>
         </Link>
-        <nav className="flex flex-wrap items-center gap-1">
+        {loggedIn && (
+          <button onClick={() => setMenu(!menu)} aria-label="menu" aria-expanded={menu} className="rounded-lg bg-white/10 px-3 py-2 text-sm lg:hidden">
+            ☰
+          </button>
+        )}
+        <nav className={`${loggedIn && !menu ? 'hidden lg:flex' : 'flex'} w-full flex-wrap items-center gap-1 lg:w-auto lg:flex-nowrap`}>
           {loggedIn && (
             <>
               <NavLink to="/staff" end className={linkClass}>
@@ -114,7 +120,7 @@ export default function StaffHeader() {
             ))}
           </div>
           {loggedIn && (
-            <button onClick={logout} className="ml-1 rounded-lg px-2.5 py-1.5 text-sm text-brand-100 hover:bg-white/10">
+            <button onClick={logout} className="ml-1 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm text-brand-100 hover:bg-white/10">
               {t('nav.logout')}
             </button>
           )}

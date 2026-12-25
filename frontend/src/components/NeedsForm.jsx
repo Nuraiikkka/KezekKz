@@ -3,11 +3,11 @@ import { useLang } from '../i18n.jsx'
 const FLAGS = ['wheelchair', 'escort', 'interpreter']
 const LANGUAGES = ['', 'ru', 'kk', 'en']
 
-export default function NeedsForm({ value, onChange }) {
+export default function NeedsForm({ value, onChange, bare = false }) {
   const { t } = useLang()
   return (
-    <fieldset className="card mt-4">
-      <h2 className="mb-1 text-lg font-semibold">{t('need.title')}</h2>
+    <fieldset className={bare ? 'mt-3' : 'card mt-4'}>
+      {!bare && <h2 className="mb-1 text-lg font-semibold">{t('need.title')}</h2>}
       <p className="mb-3 text-sm text-slate-500">{t('need.hint')}</p>
       {FLAGS.map((flag) => (
         <label key={flag} className="mb-2 flex items-center gap-3 rounded-xl border border-slate-200 p-3 text-sm">

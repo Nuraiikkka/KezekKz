@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import api, { getErrorText, mediaUrl } from '../api.js'
 import { UrgencyBadge } from '../components/Badge.jsx'
@@ -54,6 +54,7 @@ export default function Booking() {
   const [phone, setPhone] = useState(profile.phone)
   const [error, setError] = useState('')
   const [intakeUsed, setIntakeUsed] = useState(false)
+  const [conflict, setConflict] = useState(null)
   const [ack103, setAck103] = useState(false)
   const [now] = useState(() => new Date())
   const [fast, setFast] = useState(null)
@@ -81,23 +82,29 @@ export default function Booking() {
       .catch(() => setLoggedIn(false))
   }, [])
 
-  useEffect(() => {
-    if (!specialtyCode) return
-    setSlotsReady(false)
-    api.get(`/clinics/${slug}/slots/?specialty=${specialtyCode}`).then((response) => {
-      setSlotsReady(true)
-      setSlots(response.data)
-      if (intake.earliest_slot && response.data.length > 0) {
-        setSlotId(response.data[0].id)
-        setDay(dayKey(response.data[0].start))
-      }
-    })
-  }, [slug, specialtyCode, intake])
+  const loadSlots = useCallback(
+    (first) => {
+      if (!specialtyCode) return
+      api.get(`/clinics/${slug}/slots/?specialty=${specialtyCode}`).then((response) => {
+        setSlotsReady(true)
+        setSlots(response.data)
+        setSlotId((current) => (current && response.data.some((slot) => slot.id === current) ? current : null))
+        if (first && intake && intake.earliest_slot && response.data.length > 0) {
+          setSlotId(response.data[0].id)
+          setDay(dayKey(response.data[0].start))
+        }
+      })
+      api.get(`/clinics/${slug}/recommend/?specialty=${specialtyCode}`).then((response) => setFast(response.data[0] || null))
+    },
+    [slug, specialtyCode, intake],
+  )
 
   useEffect(() => {
-    if (!specialtyCode) return
-    api.get(`/clinics/${slug}/recommend/?specialty=${specialtyCode}`).then((response) => setFast(response.data[0] || null))
-  }, [slug, specialtyCode])
+    setSlotsReady(false)
+    loadSlots(true)
+    const timer = setInterval(() => loadSlots(false), 30000)
+    return () => clearInterval(timer)
+  }, [loadSlots])
 
   if (!intake) {
     return <EmptyState title={t('nf.lost')} text={t('nf.losttext')} to={`/clinics/${slug}/questions`} action={t('nf.again')} />
@@ -139,9 +146,10 @@ export default function Booking() {
     setSpecialtyCode(code)
   }
 
-  function book(event) {
-    event.preventDefault()
+  function book(event, samePerson = null) {
+    if (event) event.preventDefault()
     setError('')
+    setConflict(null)
     if (!nameOk) return setError(t('b.badname'))
     if (!phoneOk) return setError(t('b.badphone'))
     const data = {
@@ -152,6 +160,7 @@ export default function Booking() {
       needs,
     }
     if (memberId && memberId !== 'new') data.family_member_id = Number(memberId)
+    if (samePerson !== null) data.same_person = samePerson
     api
       .post('/appointments/', data, { headers: { 'X-Patient-Token': patientToken() } })
       .then((response) => {
@@ -160,8 +169,17 @@ export default function Booking() {
         navigate(`/track/${response.data.token}`)
       })
       .catch((err) => {
-        const code = err.response && err.response.data && err.response.data.code
-        setIntakeUsed(Array.isArray(code) ? code[0] === 'intake_used' : code === 'intake_used')
+        const body = (err.response && err.response.data) || {}
+        const code = Array.isArray(body.code) ? body.code[0] : body.code
+        setIntakeUsed(code === 'intake_used')
+        if (code === 'phone_taken') {
+          setConflict({ masked: Array.isArray(body.masked_name) ? body.masked_name[0] : body.masked_name })
+          return
+        }
+        if (code === 'slot_taken') {
+          setSlotId(null)
+          loadSlots(false)
+        }
         setError(getErrorText(err))
       })
   }
@@ -352,7 +370,10 @@ export default function Booking() {
         )}
       </div>
 
-      <NeedsForm value={needs} onChange={setNeeds} />
+      <details className="card mt-4">
+        <summary className="cursor-pointer text-lg font-semibold">{t('need.title')}</summary>
+        <NeedsForm value={needs} onChange={setNeeds} bare />
+      </details>
 
       <div className="card mt-4">
         <h2 className="mb-3 text-lg font-semibold">{t('b.sec_contact')}</h2>
@@ -381,6 +402,21 @@ export default function Booking() {
             <input type="checkbox" className="mt-1 accent-red-700" checked={ack103} onChange={(event) => setAck103(event.target.checked)} />
             <span>{t('b.ack103')}</span>
           </label>
+        )}
+        {conflict && (
+          <div role="alertdialog" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="font-medium">
+              {t('b.phonetaken')} «{conflict.masked}». {t('b.samequestion')}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" onClick={() => book(null, true)} className="btn px-3 py-1.5 text-sm">
+                {t('b.yessame')}
+              </button>
+              <button type="button" onClick={() => setConflict(null)} className="btn-light px-3 py-1.5 text-sm">
+                {t('b.nosame')}
+              </button>
+            </div>
+          </div>
         )}
         {error && <p role="alert" className="mt-3 text-red-600">{error}</p>}
         {intakeUsed && (

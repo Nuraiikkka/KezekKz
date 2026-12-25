@@ -47,6 +47,8 @@ def get_specialty(answers, codes):
         return "cardiologist"
 
     preferred = answers.get("preferred_specialty")
+    if preferred == "pediatrician" and answers.get("age_group") in ("adult", "senior") and "general_practitioner" in codes:
+        return "general_practitioner"
     if preferred in codes:
         return preferred
 

@@ -13,6 +13,7 @@ def make_answers(**changes):
     answers = {
         "reason": "general_checkup",
         "preferred_specialty": "not_sure",
+        "age_group": "adult",
         "duration": "more_than_week",
         "pain_level": 1,
         "red_flags": ["none"],

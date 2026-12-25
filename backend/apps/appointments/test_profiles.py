@@ -195,8 +195,13 @@ class RegistrationTests(SmartFeaturesBase):
 
     def test_register_picks_up_old_bookings(self):
         self.book(self.slots[0], phone="+77015550001")
-        result = self.register()
+        result = self.register(full_name="Aru Test")
         self.assertEqual(len(result.data["visits"]), 1)
+
+    def test_register_with_other_name_cannot_take_over_a_known_phone(self):
+        self.book(self.slots[0], phone="+77015550001")
+        result = self.register(full_name="New Person")
+        self.assertEqual(result.status_code, 403)
 
     def test_register_checks_the_pin_and_phone(self):
         self.assertEqual(self.register(pin="12").status_code, 400)
@@ -345,6 +350,7 @@ class DoctorSetsPriceTests(SmartFeaturesBase):
 
     def test_doctor_sets_price_after_the_visit_and_patient_pays_it(self):
         self.staff()
+        self.client.patch(f"/api/staff/appointments/{self.appointment.id}/", {"status": "in_progress"}, format="json")
         result = self.client.patch(
             f"/api/staff/appointments/{self.appointment.id}/", {"status": "completed", "final_price": 12500}, format="json"
         )
@@ -388,6 +394,7 @@ class FinishedVisitInQueueTests(SmartFeaturesBase):
         token = self.book(self.slots[0]).data["token"]
         self.staff()
         appointment = Appointment.objects.get(token=token)
+        self.client.patch(f"/api/staff/appointments/{appointment.id}/", {"status": "in_progress"}, format="json")
         self.client.patch(f"/api/staff/appointments/{appointment.id}/", {"status": "completed"}, format="json")
         queue = self.client.get(f"/api/staff/queue/?doctor={self.doctor.id}&date={self.slot_day()}").data
         self.assertEqual([item["status"] for item in queue], ["completed"])

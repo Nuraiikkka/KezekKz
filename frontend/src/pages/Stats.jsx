@@ -8,7 +8,7 @@ import { useLang } from '../i18n.jsx'
 import { presetRange, staffHeaders } from '../staffApi.js'
 
 export default function Stats() {
-  const { t } = useLang()
+  const { t, lang } = useLang()
   const [range, setRange] = useState(() => presetRange('last30'))
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
@@ -25,7 +25,16 @@ export default function Stats() {
   }
   if (!data) return <p className="text-slate-500">{error || t('loading')}</p>
 
-  const maxHour = Math.max(1, ...data.by_hour.map((item) => item.count))
+  const hours = data.by_hour.filter((item) => item.count > 0)
+  const maxHour = Math.max(1, ...hours.map((item) => item.count))
+  const visitsWord = (count) => {
+    if (lang !== 'ru') return t('st.completed')
+    const last = count % 10
+    const tens = count % 100
+    if (last === 1 && tens !== 11) return t('st.completed1')
+    if (last >= 2 && last <= 4 && (tens < 12 || tens > 14)) return t('st.completed2')
+    return t('st.completed')
+  }
 
   const cards = [
     [t('st.visits'), data.total],
@@ -62,12 +71,15 @@ export default function Stats() {
 
       <div className="card mt-4">
         <h2 className="mb-3 font-medium">{t('st.hours')}</h2>
-        <div className="flex h-36 items-end gap-1">
-          {data.by_hour.map((item) => (
-            <div key={item.hour} className="flex flex-1 flex-col items-center justify-end gap-1">
-              <span className="text-xs text-slate-500">{item.count}</span>
-              <div className="w-full rounded-t bg-brand-500" style={{ height: `${(item.count / maxHour) * 100}px` }} />
-              <span className="text-xs text-slate-400">{item.hour}</span>
+        {hours.length === 0 && <p className="text-sm text-slate-500">{t('st.nodata')}</p>}
+        <div className="space-y-1">
+          {hours.map((item) => (
+            <div key={item.hour} className="flex items-center gap-2 text-sm">
+              <span className="w-12 shrink-0 tabular-nums text-slate-500">{String(item.hour).padStart(2, '0')}:00</span>
+              <div className="h-4 flex-1 rounded bg-slate-100">
+                <div className="h-4 rounded bg-brand-500" style={{ width: `${(item.count / maxHour) * 100}%` }} />
+              </div>
+              <span className="w-6 shrink-0 text-right tabular-nums">{item.count}</span>
             </div>
           ))}
         </div>
@@ -110,7 +122,7 @@ export default function Stats() {
               <div>
                 <div className="font-medium">{item.doctor}</div>
                 <div className="text-xs text-slate-500">
-                  {t('sp.' + item.specialty, item.specialty)} · {item.completed} {t('st.completed')}
+                  {t('sp.' + item.specialty, item.specialty)} · {item.completed} {visitsWord(item.completed)}
                 </div>
               </div>
               <div className="text-right">

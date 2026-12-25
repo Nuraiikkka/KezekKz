@@ -26,6 +26,7 @@ class Patient(models.Model):
     birth_date = models.DateField(null=True, blank=True)
     conditions = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
+    reset_open = models.BooleanField(default=False)
 
     def __str__(self):
         return self.full_name

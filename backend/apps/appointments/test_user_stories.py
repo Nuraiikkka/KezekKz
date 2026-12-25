@@ -15,7 +15,7 @@ class US01BookAppointment(BaseTest):
         self.book(self.slots[0])
         response = self.book(self.slots[0], phone="+77019999999")
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.data["slot_id"][0], "This slot is not free anymore.")
+        self.assertEqual(response.data["slot_id"][0], "Это время уже занято. Выберите другое.")
         self.assertEqual(Appointment.objects.count(), 1)
 
     def test_missing_phone(self):

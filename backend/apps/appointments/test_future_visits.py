@@ -232,3 +232,106 @@ class AuditAndBillTests(BaseTest):
         response = self.client.post("/api/appointments/", body, format="json", HTTP_ACCEPT_LANGUAGE="ru")
         self.assertEqual(response.status_code, 400)
         self.assertIn("анкета", response.json()["intake_id"][0].lower())
+
+
+class IdentityAndFlowTests(BaseTest):
+    def staff_login(self):
+        user = User.objects.create_user("reception", password="x", is_staff=True)
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + Token.objects.create(user=user).key)
+
+    def post_booking(self, slot, name, phone="+77011234567", same=None, intake_id=None, conditions=""):
+        data = {
+            "intake_id": intake_id or self.make_intake(),
+            "slot_id": slot.id,
+            "patient": {"full_name": name, "phone": phone},
+        }
+        if same is not None:
+            data["same_person"] = same
+        return self.client.post("/api/appointments/", data, format="json", HTTP_ACCEPT_LANGUAGE="en")
+
+    def test_same_phone_other_name_asks_first(self):
+        self.assertEqual(self.post_booking(self.slots[0], "Aru Test").status_code, 201)
+        response = self.post_booking(self.slots[1], "Another Person")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["code"], ["phone_taken"])
+        self.assertEqual(response.json()["masked_name"], ["Ar*** Te***"])
+        self.assertEqual(Appointment.objects.count(), 1)
+
+    def test_other_person_is_refused_and_same_person_is_allowed(self):
+        self.post_booking(self.slots[0], "Aru Test")
+        refused = self.post_booking(self.slots[1], "Another Person", same=False)
+        self.assertEqual(refused.json()["code"], ["phone_other"])
+        allowed = self.post_booking(self.slots[1], "Another Person", same=True)
+        self.assertEqual(allowed.status_code, 201)
+        patient = Appointment.objects.first().patient
+        self.assertEqual(patient.full_name, "Aru Test")
+
+    def test_foreign_booking_does_not_write_into_the_card(self):
+        from apps.appointments.models import Patient
+
+        self.post_booking(self.slots[0], "Aru Test")
+        intake = self.client.post(
+            "/api/intake/",
+            {"clinic": "test", "answers": {**__import__("apps.intake.tests", fromlist=["make_answers"]).make_answers(has_conditions="yes", conditions_text="penicillin allergy")}},
+            format="json",
+        ).data["id"]
+        self.post_booking(self.slots[1], "Other", same=True, intake_id=intake)
+        self.assertEqual(Patient.objects.get().conditions, "")
+
+    def test_pin_only_from_first_booking(self):
+        self.post_booking(self.slots[0], "Aru Test")
+        self.post_booking(self.slots[1], "Other", same=True)
+        second = Appointment.objects.order_by("id").last()
+        first = Appointment.objects.order_by("id").first()
+        refused = self.client.post("/api/patient/pin/", {"token": str(second.token), "pin": "4321"}, format="json")
+        self.assertEqual(refused.status_code, 403)
+        accepted = self.client.post("/api/patient/pin/", {"token": str(first.token), "pin": "4321"}, format="json")
+        self.assertEqual(accepted.status_code, 201)
+
+    def test_walk_in_phone_conflict(self):
+        self.post_booking(self.slots[0], "Aru Test")
+        self.staff_login()
+        from datetime import time
+
+        from apps.clinics.models import DoctorDay
+
+        for weekday in range(7):
+            DoctorDay.objects.create(doctor=self.doctor, weekday=weekday, start_time=time(0, 0), end_time=time(23, 59))
+        body = {"doctor": self.doctor.id, "full_name": "Somebody Else", "phone": "+77011234567"}
+        asked = self.client.post("/api/staff/walk-in/", body, format="json", HTTP_ACCEPT_LANGUAGE="en")
+        self.assertEqual(asked.json()["code"], ["phone_taken"])
+        ok = self.client.post("/api/staff/walk-in/", {**body, "same_person": True}, format="json")
+        self.assertEqual(ok.status_code, 201)
+
+    def test_done_needs_start_and_one_patient_at_a_time(self):
+        self.slots[0].start = timezone.now() + timedelta(minutes=1)
+        self.slots[0].end = self.slots[0].start + timedelta(minutes=15)
+        self.slots[0].save()
+        self.slots[1].start = self.slots[0].start + timedelta(minutes=15)
+        self.slots[1].end = self.slots[1].start + timedelta(minutes=15)
+        self.slots[1].save()
+        self.post_booking(self.slots[0], "First Patient", phone="+77010000001")
+        self.post_booking(self.slots[1], "Second Patient", phone="+77010000002")
+        first, second = Appointment.objects.order_by("id")
+        self.staff_login()
+        done_early = self.client.patch(f"/api/staff/appointments/{first.id}/", {"status": "completed"}, format="json")
+        self.assertEqual(done_early.status_code, 400)
+        self.assertEqual(self.client.patch(f"/api/staff/appointments/{first.id}/", {"status": "in_progress"}, format="json").status_code, 200)
+        busy = self.client.patch(f"/api/staff/appointments/{second.id}/", {"status": "in_progress"}, format="json")
+        self.assertEqual(busy.status_code, 400)
+
+    def test_emergency_flag_on_appointment(self):
+        from apps.intake.tests import make_answers
+
+        intake = self.client.post(
+            "/api/intake/", {"clinic": "test", "answers": make_answers(reason="other", reason_text="не могу дышать")}, format="json"
+        ).data["id"]
+        self.assertEqual(self.post_booking(self.slots[0], "Aru Test", intake_id=intake).json()["emergency"], True)
+
+    def test_combined_queue_lists_every_doctor(self):
+        self.post_booking(self.slots[0], "Aru Test")
+        self.staff_login()
+        day = timezone.localtime(self.slots[0].start).date()
+        response = self.client.get(f"/api/staff/queue/?doctor=all&date={day}")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()), 1)

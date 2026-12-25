@@ -21,7 +21,7 @@ export default function LeaveTime({ appointment }) {
 
   const wait = (appointment.queue.wait_minutes || 0) * 60000
   const start = Math.max(new Date(appointment.slot_start).getTime(), now + wait)
-  const leave = start - (travel + 5) * 60000
+  const leave = start - (travel + 10) * 60000
   const leaveNow = leave <= now
   const near = start - now < 24 * 3600000
 
