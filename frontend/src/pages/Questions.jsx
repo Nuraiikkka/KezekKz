@@ -172,6 +172,12 @@ export default function Questions() {
           <a href="tel:150" className="mt-3 flex min-h-12 items-center justify-center rounded-xl bg-white px-6 py-2 text-xl font-bold text-sky-800">
             {t('crisis.call150')}
           </a>
+          <a href="tel:+77272288787" className="mt-2 flex min-h-12 items-center justify-center rounded-xl bg-white px-6 py-2 text-lg font-bold text-sky-800">
+            {t('crisis.callalmaty')}
+          </a>
+          <a href="tel:111" className="mt-2 flex min-h-12 items-center justify-center rounded-xl bg-white px-6 py-2 text-lg font-bold text-sky-800">
+            {t('crisis.call111')}
+          </a>
           <a href="tel:112" className="mt-2 flex min-h-12 items-center justify-center rounded-xl bg-white/90 px-6 py-2 text-xl font-bold text-red-700">
             {t('crisis.call112')}
           </a>

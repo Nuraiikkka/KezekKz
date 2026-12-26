@@ -36,20 +36,39 @@ def get_patient(request):
     return Patient.objects.filter(api_token=token).first()
 
 
-def last_visit(patient):
-    visit = patient.appointments.filter(status__in=["checked_in", "in_progress", "completed"]).order_by("-slot__start").first()
+def last_visit(patient, member=None, only_member=False):
+    visits = patient.appointments.filter(status__in=["checked_in", "in_progress", "completed"])
+    if only_member:
+        visits = visits.filter(family_member=member)
+    visit = visits.order_by("-slot__start").first()
     return visit.slot.start if visit else None
 
 
-def card(patient, staff=False):
+def card(patient, staff=False, member=None):
     close_stale_visits()
-    visits = patient.appointments.select_related("doctor", "slot").order_by("-slot__start")
+    visits = patient.appointments.select_related("doctor", "slot", "family_member").order_by("-slot__start")
+    records = patient.records.all()
+    profile = PatientProfileSerializer(patient).data
+    if staff:
+        visits = visits.filter(family_member=member)
+        records = records.filter(family_member=member)
+        if member is not None:
+            profile = {
+                **profile,
+                "full_name": member.full_name,
+                "birth_date": member.birth_date,
+                "conditions": member.conditions,
+                "member_id": member.id,
+                "relation": member.relation,
+                "age": FamilyMemberSerializer(member).data["age"],
+                "contact_name": patient.full_name,
+            }
     serializer = StaffAppointmentSerializer if staff else AppointmentSerializer
     return {
-        "profile": PatientProfileSerializer(patient).data,
-        "last_visit": last_visit(patient),
+        "profile": profile,
+        "last_visit": last_visit(patient, member, only_member=staff),
         "visits": serializer(visits, many=True).data,
-        "records": MedicalRecordSerializer(patient.records.all(), many=True).data,
+        "records": MedicalRecordSerializer(records, many=True).data,
         "family": FamilyMemberSerializer(patient.family.all(), many=True).data,
     }
 
@@ -242,7 +261,9 @@ class StaffPatientDetailView(APIView):
 
     @extend_schema(responses=dict)
     def get(self, request, pk):
-        return Response(card(get_object_or_404(Patient, id=pk), staff=True))
+        patient = get_object_or_404(Patient, id=pk)
+        member = get_object_or_404(patient.family, id=request.query_params["member"]) if request.query_params.get("member", "").isdigit() else None
+        return Response(card(patient, staff=True, member=member))
 
 
 class StaffRecordCreateView(APIView):
@@ -256,8 +277,13 @@ class StaffRecordCreateView(APIView):
         appointment = serializer.validated_data.get("appointment")
         if appointment is not None and appointment.patient_id != patient.id:
             return Response({"appointment": ["This visit belongs to another patient."]}, status=400)
+        member = serializer.validated_data.get("family_member")
+        if member is not None and member.patient_id != patient.id:
+            return Response({"family_member": ["This person belongs to another card."]}, status=400)
+        if appointment is not None and appointment.family_member_id != (member.id if member else None):
+            return Response({"appointment": ["This visit belongs to another person."]}, status=400)
         serializer.save(patient=patient, author=request.user.username)
-        return Response(card(patient, staff=True), status=201)
+        return Response(card(patient, staff=True, member=member), status=201)
 
 
 class StaffResetPinView(APIView):

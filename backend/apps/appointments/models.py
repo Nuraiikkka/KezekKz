@@ -45,6 +45,7 @@ class FamilyMember(models.Model):
     full_name = models.CharField(max_length=200)
     birth_date = models.DateField(null=True, blank=True)
     relation = models.CharField(max_length=20, choices=RELATIONS, default="child")
+    conditions = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -121,6 +122,7 @@ class Payment(models.Model):
 class MedicalRecord(models.Model):
     patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="records")
     appointment = models.ForeignKey(Appointment, on_delete=models.SET_NULL, null=True, blank=True, related_name="records")
+    family_member = models.ForeignKey(FamilyMember, on_delete=models.CASCADE, null=True, blank=True, related_name="records")
     kind = models.CharField(max_length=20, choices=RECORD_KINDS, default="note")
     title = models.CharField(max_length=200)
     text = models.TextField(blank=True, default="")

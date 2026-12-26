@@ -6,6 +6,7 @@ import api, { getErrorText } from '../api.js'
 import { StatusBadge } from '../components/Badge.jsx'
 import ConfirmCash from '../components/ConfirmCash.jsx'
 import { useLang } from '../i18n.jsx'
+import { relationText } from '../relation.js'
 import { addDays, clearStaffSession, loadFilters, saveFilters, saveStaffSession, staffHeaders } from '../staffApi.js'
 
 const URGENCY = ['routine', 'priority', 'urgent']
@@ -195,7 +196,10 @@ function Dashboard({ onLogout }) {
   const [walkOpen, setWalkOpen] = useState(false)
   const [walkError, setWalkError] = useState('')
   const [walk, setWalk] = useState({ full_name: '', phone: '', urgency: 'routine' })
+  const [walkRelation, setWalkRelation] = useState('child')
   const [queue, setQueue] = useState([])
+  const [queueLoading, setQueueLoading] = useState(true)
+  const [slow, setSlow] = useState(false)
   const [delay, setDelay] = useState(0)
   const [pending, setPending] = useState([])
   const [multiClinic, setMultiClinic] = useState(false)
@@ -238,6 +242,7 @@ function Dashboard({ onLogout }) {
       .get(`/staff/queue/?doctor=${doctorId}&date=${date}`, authHeader())
       .then((response) => {
         setQueue(response.data)
+        setQueueLoading(false)
         setError('')
         const urgentIds = response.data.filter((row) => row.urgency === 'urgent' && !['completed', 'cancelled', 'no_show'].includes(row.status)).map((row) => row.id)
         if (seenUrgent.current && urgentIds.some((id) => !seenUrgent.current.includes(id))) {
@@ -247,6 +252,7 @@ function Dashboard({ onLogout }) {
         seenUrgent.current = urgentIds
       })
       .catch((err) => {
+        setQueueLoading(false)
         if (err.response && err.response.status === 401) {
           onLogout()
         } else {
@@ -254,6 +260,14 @@ function Dashboard({ onLogout }) {
         }
       })
   }, [doctorId, date, onLogout])
+
+  useEffect(() => {
+    setQueue([])
+    setQueueLoading(true)
+    setSlow(false)
+    const timer = setTimeout(() => setSlow(true), 6000)
+    return () => clearTimeout(timer)
+  }, [doctorId, date])
 
   const loadPending = useCallback(() => {
     if (me && me.role === 'doctor') return
@@ -288,6 +302,7 @@ function Dashboard({ onLogout }) {
     setWalkConflict(null)
     const body = { ...walk, doctor: Number(allDoctors ? walkDoctor || doctors[0]?.id : doctorId) }
     if (samePerson !== null) body.same_person = samePerson
+    if (samePerson === false) body.relation = walkRelation
     api
       .post('/staff/walk-in/', body, authHeader())
       .then((response) => {
@@ -356,12 +371,12 @@ function Dashboard({ onLogout }) {
   const averageWait = waits.length ? Math.round(waits.reduce((a, b) => a + b, 0) / waits.length) : 0
 
   return (
-    <div>
+    <div className="flex flex-col">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">{t('s.title')}</h1>
       </div>
 
-      <div className="mt-4 grid grid-cols-3 gap-3">
+      <div className="mt-4 grid grid-cols-3 gap-3 max-sm:order-last">
         {[
           [t('s.waiting'), active.length],
           [t('s.urgent'), urgentCount],
@@ -500,6 +515,16 @@ function Dashboard({ onLogout }) {
                 <p className="font-medium">
                   {t('s.phoneowner')} «{walkConflict}». {t('s.samepatient')}
                 </p>
+                <label className="mt-2 block text-xs text-slate-700">
+                  {t('b.relationq')}
+                  <select className="input mt-1 w-full max-w-xs py-1.5 text-sm" value={walkRelation} onChange={(event) => setWalkRelation(event.target.value)}>
+                    {['child', 'parent', 'spouse', 'other'].map((code) => (
+                      <option key={code} value={code}>
+                        {t('rel.' + code)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button type="button" onClick={() => addWalkIn(null, true)} className="btn px-3 py-1 text-sm">
                     {t('s.yessame')}
@@ -525,12 +550,12 @@ function Dashboard({ onLogout }) {
       </div>
 
       {pending.length > 0 && (
-        <section className="card mt-4 border-amber-200 bg-amber-50" aria-label={t('s.cashdesk')}>
+        <section className="card mt-4 border-amber-200 bg-amber-50 max-sm:order-last" aria-label={t('s.cashdesk')}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-medium">{t('s.cashdesk')}</h2>
             <label className="text-sm text-slate-600">
               <span className="sr-only">{t('s.findslip')}</span>
-              <input className="input w-72 py-1.5 text-sm" placeholder={t('s.findslip')} value={cashSearch} onChange={(event) => setCashSearch(event.target.value)} />
+              <input className="input w-full py-1.5 text-sm sm:w-80" placeholder={t('s.findslip')} value={cashSearch} onChange={(event) => setCashSearch(event.target.value)} />
             </label>
           </div>
           <p className="mt-1 text-sm text-slate-600">{t('s.cashrule')}</p>
@@ -544,7 +569,7 @@ function Dashboard({ onLogout }) {
                 <div key={item.id} className="rounded-xl bg-white p-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span>
-                      <span className="font-semibold">№ {item.payment.receipt_number}</span> · {item.patient_name} · {item.patient_phone}
+                      <span className="font-semibold">{item.patient_name}</span> · {item.patient_phone}
                     </span>
                     <span className="text-base font-semibold text-amber-800">{item.payment.amount.toLocaleString('ru-RU')} ₸</span>
                   </div>
@@ -559,7 +584,12 @@ function Dashboard({ onLogout }) {
       )}
 
       {error && <p className="mt-3 text-red-600">{error}</p>}
-      {queue.length === 0 && <p className="mt-4 text-slate-500">{t('s.empty')}</p>}
+      {queueLoading && !error && (
+        <p className="mt-4 text-slate-500" role="status">
+          {slow ? t('s.slowload') : t('s.loading')}
+        </p>
+      )}
+      {!queueLoading && queue.length === 0 && <p className="mt-4 text-slate-500">{t('s.empty')}</p>}
 
       <div className="mt-4 space-y-3">
         {queue.map((item, index) => (
@@ -580,7 +610,7 @@ function Dashboard({ onLogout }) {
                   {allDoctors && <span className="ml-2 text-xs text-slate-500">· {item.doctor}</span>}
                   {item.for_member && (
                     <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">
-                      {t('rel.' + item.for_member.relation)}, {item.for_member.age ? `${item.for_member.age} ${t('fam.years')}` : ''}
+                      {relationText(t, item.for_member)}
                     </span>
                   )}
                 </div>
@@ -704,7 +734,7 @@ function Dashboard({ onLogout }) {
                   {t('s.restore')}
                 </button>
               )}
-              <Link to={`/staff/patients/${item.patient_id}`} className="btn-light px-3 py-1 text-sm">
+              <Link to={`/staff/patients/${item.patient_id}${item.for_member ? `?member=${item.for_member.id}` : ''}`} className="btn-light px-3 py-1 text-sm">
                 {t('s.card')}
               </Link>
               <HistoryButton id={item.id} status={item.status} />

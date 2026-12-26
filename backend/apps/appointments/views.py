@@ -746,6 +746,7 @@ class StaffAuditView(APIView):
 
 class WalkInSerializer(PatientInputSerializer):
     same_person = serializers.BooleanField(required=False, allow_null=True, default=None)
+    relation = serializers.ChoiceField(choices=["child", "parent", "spouse", "other"], required=False, default="other")
     doctor = serializers.IntegerField()
     urgency = serializers.ChoiceField(choices=["routine", "priority", "urgent"], default="routine")
 
@@ -788,7 +789,7 @@ class StaffWalkInView(APIView):
         member = None
         if mode == "other":
             member = patient.family.filter(full_name__iexact=data["full_name"]).first() or FamilyMember.objects.create(
-                patient=patient, full_name=data["full_name"], relation="other"
+                patient=patient, full_name=data["full_name"], relation=data.get("relation", "other")
             )
         slot = TimeSlot.objects.create(doctor=doctor, start=start, end=start + step, is_booked=True)
         appointment = Appointment.objects.create(

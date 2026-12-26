@@ -55,6 +55,7 @@ export default function Booking() {
   const [error, setError] = useState('')
   const [intakeUsed, setIntakeUsed] = useState(false)
   const [conflict, setConflict] = useState(null)
+  const [relation, setRelation] = useState('child')
   const [verifyHint, setVerifyHint] = useState(false)
   const [ack103, setAck103] = useState(false)
   const [now] = useState(() => new Date())
@@ -163,6 +164,7 @@ export default function Booking() {
     }
     if (memberId && memberId !== 'new') data.family_member_id = Number(memberId)
     if (samePerson !== null) data.same_person = samePerson
+    if (samePerson === false) data.relation = relation
     api
       .post('/appointments/', data, { headers: { 'X-Patient-Token': patientToken() } })
       .then((response) => {
@@ -416,6 +418,16 @@ export default function Booking() {
             <p className="font-medium">
               {t('b.phonetaken')} «{conflict.masked}». {t('b.samequestion')}
             </p>
+            <label className="mt-3 block text-xs text-amber-900">
+              {t('b.relationq')}
+              <select className="input mt-1 w-full max-w-xs py-1.5 text-sm" value={relation} onChange={(event) => setRelation(event.target.value)}>
+                {['child', 'parent', 'spouse', 'other'].map((code) => (
+                  <option key={code} value={code}>
+                    {t('rel.' + code)}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" onClick={() => book(null, true)} className="btn px-3 py-1.5 text-sm">
                 {t('b.yessame')}
@@ -431,7 +443,17 @@ export default function Booking() {
         )}
         {error && <p role="alert" className="mt-3 text-red-600">{error}</p>}
         {verifyHint && (
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <label className="text-xs text-slate-600">
+              {t('b.relationq')}
+              <select className="input mt-1 block py-1.5 text-sm" value={relation} onChange={(event) => setRelation(event.target.value)}>
+                {['child', 'parent', 'spouse', 'other'].map((code) => (
+                  <option key={code} value={code}>
+                    {t('rel.' + code)}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button type="button" onClick={() => book(null, false)} className="btn px-3 py-1.5 text-sm">
               {t('b.another')}
             </button>

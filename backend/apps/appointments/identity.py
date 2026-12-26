@@ -25,7 +25,19 @@ def names_match(first, second):
 
 
 def names_overlap(first, second):
-    return bool(set(normalized(first).split()) & set(normalized(second).split()))
+    one, two = normalized(first).split(), normalized(second).split()
+    if not one or not two:
+        return False
+    shorter, longer = (one, two) if len(one) <= len(two) else (two, one)
+    if len(shorter) == 1:
+        return any(word.startswith(shorter[0]) or shorter[0].startswith(word) for word in longer)
+    used = set()
+    for word in shorter:
+        hit = next((i for i, other in enumerate(longer) if i not in used and (other.startswith(word) or word.startswith(other))), None)
+        if hit is None:
+            return False
+        used.add(hit)
+    return True
 
 
 def mask_name(name):

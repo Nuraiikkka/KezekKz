@@ -7,6 +7,7 @@ import DateRange from '../components/DateRange.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import Pagination from '../components/Pagination.jsx'
 import { useLang } from '../i18n.jsx'
+import { relationText } from '../relation.js'
 import { clearFilters, detectPreset, loadFilters, presetRange, saveFilters, staffHeaders } from '../staffApi.js'
 
 const STATUSES = ['all', 'active', 'booked', 'checked_in', 'in_progress', 'completed', 'no_show', 'cancelled']
@@ -193,7 +194,7 @@ export default function StaffVisits() {
                     #{item.queue_number} {item.for_member ? item.for_member.name : item.patient_name}
                     {item.for_member && (
                       <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">
-                        {t('rel.' + item.for_member.relation)}, {item.for_member.age ? `${item.for_member.age} ${t('fam.years')}` : ''}
+                        {relationText(t, item.for_member)}
                       </span>
                     )}
                   </div>

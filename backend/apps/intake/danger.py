@@ -25,7 +25,15 @@ PATTERNS = {
         r"can'?t breathe", r"cannot breathe", r"short(ness)? of breath", r"difficulty breathing",
         r"hard to breathe", r"struggling to breathe", r"choking",
     ],
+    "swallowed_object": [
+        r"проглот\w*.{0,30}(батаре|магнит|монет|игруш|таблет|лекарств|химик|отбеливател|шарик|кнопк)", r"(батарейк|батаре|магнит)\w*.{0,25}(проглот|съел|съела|в рот)",
+        r"отрави\w*", r"отравлен", r"передозиров", r"выпил\w*.{0,20}(уксус|отбеливател|химик|антифриз|жидкость для)",
+        r"жұтып қой", r"(батарейка|магнит)\w*.{0,20}жұт", r"у(ланд|лан)ды", r"артық дозада",
+        r"swallow\w*.{0,25}(battery|batteries|magnet|coin|pills|bleach|poison)", r"(battery|magnet).{0,20}swallow", r"overdos", r"poison",
+    ],
     "severe_bleeding": [
+        r"беремен\w*(?:(?!нет |без |не было).){0,60}(кров|выделен\w* крас)", r"(кров|кровит|кровотеч)\w*(?:(?!нет |без |не было).){0,60}беремен", r"роды.{0,40}(кров|начал)", r"отошли воды", r"отходят воды",
+        r"жүкті.{0,60}қан", r"қан.{0,60}жүкті", r"pregnan\w*.{0,60}bleed", r"bleed\w*.{0,60}pregnan", r"water (broke|has broken)", r"in labou?r",
         r"сильн\w* кровотеч", r"кровь не останавлива", r"много крови", r"кровотечение не",
         r"қан кет", r"қан тоқтамай", r"көп қан",
         r"heavy bleeding", r"bleeding (heavily|a lot|badly)", r"won'?t stop bleeding", r"bleeding won'?t stop", r"lots? of blood",

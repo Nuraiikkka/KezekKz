@@ -96,6 +96,7 @@ class BookingSerializer(serializers.Serializer):
     patient = PatientInputSerializer()
     family_member_id = serializers.IntegerField(required=False, allow_null=True)
     same_person = serializers.BooleanField(required=False, allow_null=True, default=None)
+    relation = serializers.ChoiceField(choices=["child", "parent", "spouse", "other"], required=False, default="other")
     needs = NeedsSerializer(required=False)
 
     def validate(self, data):
@@ -157,14 +158,17 @@ class BookingSerializer(serializers.Serializer):
 
         if data.get("identity_mode") == "other" and not data.get("member"):
             data["member"] = patient.family.filter(full_name__iexact=data["patient"]["full_name"]).first() or FamilyMember.objects.create(
-                patient=patient, full_name=data["patient"]["full_name"], relation="other"
+                patient=patient, full_name=data["patient"]["full_name"], relation=data.get("relation", "other")
             )
-            data["foreign"] = True
 
         request = self.context.get("request")
         owner_token = request.headers.get("X-Patient-Token", "") if request else ""
         conditions = data["intake"].answers.get("conditions_text", "")
-        if conditions and not patient.conditions and not data.get("foreign") and (created or is_owner(patient, owner_token)):
+        member = data.get("member")
+        if conditions and member is not None and not member.conditions:
+            member.conditions = conditions
+            member.save()
+        elif conditions and member is None and not patient.conditions and (created or is_owner(patient, owner_token)):
             patient.conditions = conditions
             patient.save()
 
@@ -272,7 +276,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
         member = appointment.family_member
         if member is None:
             return None
-        return {"name": member.full_name, "relation": member.relation, "age": age_of(member.birth_date)}
+        return {"id": member.id, "name": member.full_name, "relation": member.relation, "age": age_of(member.birth_date)}
 
     def get_price(self, appointment) -> int:
         if appointment.final_price is not None:
@@ -401,7 +405,7 @@ class PatientProfileSerializer(serializers.ModelSerializer):
 class MedicalRecordSerializer(serializers.ModelSerializer):
     class Meta:
         model = MedicalRecord
-        fields = ["id", "kind", "title", "text", "author", "appointment", "created_at"]
+        fields = ["id", "kind", "title", "text", "author", "appointment", "family_member", "created_at"]
         read_only_fields = ["id", "author", "created_at"]
 
     def validate_kind(self, value):

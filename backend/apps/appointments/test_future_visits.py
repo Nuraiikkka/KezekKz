@@ -352,6 +352,31 @@ class IdentityAndFlowTests(BaseTest):
         self.assertIn("crisis", danger_flags({"reason_text": "өмір сүргім келмейді"}))
         self.assertEqual(danger_flags({"reason_text": "нет суицидальных мыслей"}), [])
 
+    def test_more_dangerous_phrases(self):
+        from apps.intake.danger import danger_flags
+
+        self.assertIn("severe_bleeding", danger_flags({"reason_text": "Беременна, 30 недель, пошла кровь"}))
+        self.assertIn("swallowed_object", danger_flags({"reason_text": "Ребёнок проглотил батарейку"}))
+        self.assertEqual(danger_flags({"reason_text": "Беременна, нет кровотечения"}), [])
+
+    def test_shared_surname_is_not_enough_for_same_person(self):
+        self.post_booking(self.slots[0], "Тест Гонка")
+        response = self.post_booking(self.slots[1], "Тест Худший", same=True)
+        self.assertEqual(response.json()["code"], ["phone_verify"])
+
+    def test_staff_card_is_separate_for_each_person(self):
+        self.post_booking(self.slots[0], "Aru Test")
+        self.post_booking(self.slots[1], "Little Kid", same=False)
+        patient = Appointment.objects.first().patient
+        member = patient.family.get()
+        self.staff_login()
+        own = self.client.get(f"/api/staff/patients/{patient.id}/").json()
+        kid = self.client.get(f"/api/staff/patients/{patient.id}/?member={member.id}").json()
+        self.assertEqual(len(own["visits"]), 1)
+        self.assertEqual(len(kid["visits"]), 1)
+        self.assertEqual(kid["profile"]["full_name"], "Little Kid")
+        self.assertEqual(kid["profile"]["contact_name"], "Aru Test")
+
     def test_no_slots_on_holidays_and_done_can_be_undone(self):
         from datetime import date
 

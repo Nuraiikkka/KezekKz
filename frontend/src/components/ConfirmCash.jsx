@@ -27,7 +27,7 @@ export default function ConfirmCash({ item, onDone }) {
           {t('s.slipnumber')}
           <input
             className="input mt-1 w-56 py-1.5 text-sm"
-            placeholder={item.payment.receipt_number}
+            placeholder="№"
             value={number}
             onChange={(event) => setNumber(event.target.value)}
           />

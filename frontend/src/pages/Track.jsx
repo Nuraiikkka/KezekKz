@@ -10,6 +10,7 @@ import Reschedule from '../components/Reschedule.jsx'
 import Pay from '../components/Pay.jsx'
 import PinCard from '../components/PinCard.jsx'
 import { useLang } from '../i18n.jsx'
+import { relationText } from '../relation.js'
 import { addToken } from '../visits.js'
 
 const FLOW = ['booked', 'checked_in', 'in_progress', 'completed']
@@ -161,6 +162,12 @@ export default function Track() {
           <a href="tel:150" className="mt-3 flex min-h-12 items-center justify-center rounded-xl bg-white px-6 py-2 text-xl font-bold text-sky-800">
             {t('crisis.call150')}
           </a>
+          <a href="tel:+77272288787" className="mt-2 flex min-h-12 items-center justify-center rounded-xl bg-white px-6 py-2 text-lg font-bold text-sky-800">
+            {t('crisis.callalmaty')}
+          </a>
+          <a href="tel:111" className="mt-2 flex min-h-12 items-center justify-center rounded-xl bg-white px-6 py-2 text-lg font-bold text-sky-800">
+            {t('crisis.call111')}
+          </a>
           <a href="tel:112" className="mt-2 flex min-h-12 items-center justify-center rounded-xl bg-white/90 px-6 py-2 text-xl font-bold text-red-700">
             {t('crisis.call112')}
           </a>
@@ -249,8 +256,7 @@ export default function Track() {
         </p>
         {appointment.for_member && (
           <p>
-            <span className="text-slate-500">{t('fam.visitfor')}:</span> {appointment.for_member.name} (
-            {t('rel.' + appointment.for_member.relation)}, {appointment.for_member.age ? `${appointment.for_member.age} ${t('fam.years')}` : ''})
+            <span className="text-slate-500">{t('fam.visitfor')}:</span> {appointment.for_member.name} ({relationText(t, appointment.for_member)})
           </p>
         )}
         {Object.keys(appointment.needs || {}).length > 0 && (

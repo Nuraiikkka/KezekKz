@@ -66,7 +66,7 @@ def get_no_show_risk(appointment):
     points = 0
 
     patient = appointment.patient
-    others = Appointment.objects.filter(patient=patient).exclude(id=appointment.id)
+    others = Appointment.objects.filter(patient=patient, family_member=appointment.family_member).exclude(id=appointment.id)
     no_shows = others.filter(status="no_show").count()
     points += min(no_shows * 2, 4)
 
