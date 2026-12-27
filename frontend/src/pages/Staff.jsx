@@ -6,6 +6,7 @@ import api, { getErrorText } from '../api.js'
 import { StatusBadge } from '../components/Badge.jsx'
 import ConfirmCash from '../components/ConfirmCash.jsx'
 import { useLang } from '../i18n.jsx'
+import Reschedule from '../components/Reschedule.jsx'
 import NameFields from '../components/NameFields.jsx'
 import { fullNameOk } from '../names.js'
 import { relationText } from '../relation.js'
@@ -199,6 +200,10 @@ function Dashboard({ onLogout }) {
   const [walkError, setWalkError] = useState('')
   const [walk, setWalk] = useState({ full_name: '', phone: '', urgency: 'routine' })
   const [walkRelation, setWalkRelation] = useState('child')
+  const [later, setLater] = useState(false)
+  const [laterSlots, setLaterSlots] = useState([])
+  const [laterDay, setLaterDay] = useState('')
+  const [laterSlot, setLaterSlot] = useState('')
   const [queue, setQueue] = useState([])
   const [queueLoading, setQueueLoading] = useState(true)
   const [slow, setSlow] = useState(false)
@@ -219,7 +224,7 @@ function Dashboard({ onLogout }) {
   useEffect(() => {
     if (!me) return
     api.get('/clinics/').then(async (response) => {
-      const lists = await Promise.all(response.data.map((clinic) => api.get(`/clinics/${clinic.slug}/doctors/`).then((r) => r.data.map((d) => ({ ...d, clinic: clinic.name })))))
+      const lists = await Promise.all(response.data.map((clinic) => api.get(`/clinics/${clinic.slug}/doctors/`).then((r) => r.data.map((d) => ({ ...d, clinic: clinic.name, clinic_slug: clinic.slug })))))
       const all = lists.flat().filter((d) => me.role !== 'doctor' || d.id === me.doctor)
       setDoctors(all)
       setMultiClinic(response.data.length > 1)
@@ -297,6 +302,21 @@ function Dashboard({ onLogout }) {
   }
 
   const allDoctors = doctorId === 'all'
+  const walkDoctorId = allDoctors ? String(walkDoctor || (doctors[0] && doctors[0].id) || '') : doctorId
+
+  useEffect(() => {
+    if (!walkOpen || !later || !walkDoctorId) return
+    const doctor = doctors.find((item) => String(item.id) === walkDoctorId)
+    if (!doctor) return
+    api
+      .get(`/clinics/${doctor.clinic_slug}/slots/?doctor=${walkDoctorId}`)
+      .then((response) => {
+        setLaterSlots(response.data)
+        setLaterSlot('')
+        setLaterDay(response.data.length ? new Date(response.data[0].start).toLocaleDateString('sv-SE') : '')
+      })
+      .catch(() => setLaterSlots([]))
+  }, [walkOpen, later, walkDoctorId, doctors])
 
   function addWalkIn(event, samePerson = null) {
     if (event) event.preventDefault()
@@ -306,13 +326,22 @@ function Dashboard({ onLogout }) {
     const body = { ...walk, doctor: Number(allDoctors ? walkDoctor || doctors[0]?.id : doctorId) }
     if (samePerson !== null) body.same_person = samePerson
     if (samePerson === false) body.relation = walkRelation
+    if (later) {
+      if (!laterSlot) return setWalkError(t('w.pickslot'))
+      body.slot_id = Number(laterSlot)
+    }
     api
       .post('/staff/walk-in/', body, authHeader())
       .then((response) => {
         setTicket(response.data)
         setWalk({ full_name: '', phone: '', urgency: 'routine' })
         setWalkOpen(false)
-        setDate(new Date().toLocaleDateString('sv-SE'))
+        if (later) {
+          setDate(new Date(response.data.slot_start).toLocaleDateString('sv-SE'))
+          setLater(false)
+        } else {
+          setDate(new Date().toLocaleDateString('sv-SE'))
+        }
         load()
       })
       .catch((err) => {
@@ -510,6 +539,44 @@ function Dashboard({ onLogout }) {
                   ))}
                 </select>
               </label>
+            )}
+            <label className="flex min-h-11 items-center gap-2 text-sm text-slate-700 sm:col-span-4">
+              <input type="checkbox" checked={later} onChange={(event) => setLater(event.target.checked)} />
+              {t('w.later')}
+            </label>
+            {later && (
+              <div className="rounded-xl bg-slate-50 p-3 sm:col-span-4">
+                <div className="flex flex-wrap gap-2">
+                  {[...new Set(laterSlots.map((slot) => new Date(slot.start).toLocaleDateString('sv-SE')))].map((day) => (
+                    <button
+                      key={day}
+                      type="button"
+                      onClick={() => {
+                        setLaterDay(day)
+                        setLaterSlot('')
+                      }}
+                      className={`min-h-9 rounded-full px-3 py-1 text-sm ${laterDay === day ? 'bg-brand-600 text-white' : 'bg-white text-slate-700'}`}
+                    >
+                      {new Date(day + 'T12:00:00').toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {laterSlots
+                    .filter((slot) => new Date(slot.start).toLocaleDateString('sv-SE') === laterDay)
+                    .map((slot) => (
+                      <button
+                        key={slot.id}
+                        type="button"
+                        onClick={() => setLaterSlot(String(slot.id))}
+                        className={`min-h-9 rounded-lg border px-3 py-1 text-sm ${String(slot.id) === laterSlot ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 bg-white'}`}
+                      >
+                        {new Date(slot.start).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false })}
+                      </button>
+                    ))}
+                  {laterSlots.length === 0 && <span className="text-sm text-slate-500">{t('b.none')}</span>}
+                </div>
+              </div>
             )}
             <p className="text-xs text-slate-500 sm:col-span-4">{t('w.hint')}</p>
             {walkConflict && (
@@ -721,6 +788,7 @@ function Dashboard({ onLogout }) {
                   {t('s.busywith')} №{busyWith(item).queue_number} {busyWith(item).for_member ? busyWith(item).for_member.name : busyWith(item).patient_name}. {t('s.finishfirst')}
                 </span>
               )}
+              {item.status === 'booked' && <Reschedule appointment={item} token={item.token} onMoved={load} />}
               {item.status === 'completed' && !item.payment && (
                 <button onClick={() => update(item.id, { status: 'in_progress' })} className="btn-light px-3 py-1 text-sm">
                   {t('s.undodone')}

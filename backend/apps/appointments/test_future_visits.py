@@ -438,3 +438,26 @@ class IdentityAndFlowTests(BaseTest):
         self.assertEqual(undone.status_code, 200)
         item.refresh_from_db()
         self.assertIsNone(item.final_price)
+
+
+class StaffLaterBookingTests(BaseTest):
+    def test_staff_books_another_day_and_patient_rules_apply(self):
+        user = User.objects.create_user("reception", password="x", is_staff=True)
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + Token.objects.create(user=user).key)
+        body = {"doctor": self.doctor.id, "full_name": "Aru Test", "phone": "+77015550001", "slot_id": self.slots[0].id}
+        first = self.client.post("/api/staff/walk-in/", body, format="json")
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(first.json()["status"], "booked")
+        again = self.client.post("/api/staff/walk-in/", {**body, "slot_id": self.slots[1].id}, format="json")
+        self.assertEqual(again.status_code, 400)
+        taken = self.client.post("/api/staff/walk-in/", {**body, "phone": "+77015550002", "full_name": "Other Man"}, format="json")
+        self.assertEqual(taken.status_code, 400)
+
+    def test_export_visits_csv(self):
+        user = User.objects.create_user("reception", password="x", is_staff=True)
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + Token.objects.create(user=user).key)
+        self.client.post("/api/staff/walk-in/", {"doctor": self.doctor.id, "full_name": "Aru Test", "phone": "+77015550001", "slot_id": self.slots[0].id}, format="json")
+        day = timezone.localtime(self.slots[0].start).date().isoformat()
+        response = self.client.get(f"/api/staff/visits/export/?date_from={day}&date_to={day}")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Aru Test", response.content.decode("utf-8-sig"))

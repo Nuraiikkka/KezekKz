@@ -223,34 +223,39 @@ def parse_range(request):
     return date_from, date_to
 
 
+def visit_queryset(request):
+    close_stale_visits()
+    date_from, date_to = parse_range(request)
+    if date_from is None:
+        date_from = date_to = timezone.localdate()
+
+    qs = Appointment.objects.filter(slot__start__date__gte=date_from, slot__start__date__lte=date_to).select_related(
+        "patient", "doctor", "slot", "doctor__specialty"
+    )
+    doctor = request.query_params.get("doctor")
+    if doctor and doctor != "all":
+        qs = qs.filter(doctor_id=doctor)
+    clinic = request.query_params.get("clinic")
+    if clinic and clinic != "all":
+        qs = qs.filter(doctor__clinic_id=clinic)
+    status = request.query_params.get("status")
+    if status == "active":
+        qs = qs.filter(status__in=ACTIVE_STATUSES)
+    elif status and status != "all":
+        qs = qs.filter(status=status)
+    query = (request.query_params.get("q") or "").strip()
+    if query:
+        qs = qs.filter(Q(patient__full_name__icontains=query) | Q(patient__phone__icontains=query) | Q(family_member__full_name__icontains=query))
+    qs = qs.order_by("slot__start", "id")
+    return qs, date_from, date_to
+
+
 class StaffVisitsView(APIView):
     permission_classes = [IsStaff]
 
     @extend_schema(responses=dict)
     def get(self, request):
-        close_stale_visits()
-        date_from, date_to = parse_range(request)
-        if date_from is None:
-            date_from = date_to = timezone.localdate()
-
-        qs = Appointment.objects.filter(slot__start__date__gte=date_from, slot__start__date__lte=date_to).select_related(
-            "patient", "doctor", "slot", "doctor__specialty"
-        )
-        doctor = request.query_params.get("doctor")
-        if doctor and doctor != "all":
-            qs = qs.filter(doctor_id=doctor)
-        clinic = request.query_params.get("clinic")
-        if clinic and clinic != "all":
-            qs = qs.filter(doctor__clinic_id=clinic)
-        status = request.query_params.get("status")
-        if status == "active":
-            qs = qs.filter(status__in=ACTIVE_STATUSES)
-        elif status and status != "all":
-            qs = qs.filter(status=status)
-        query = (request.query_params.get("q") or "").strip()
-        if query:
-            qs = qs.filter(Q(patient__full_name__icontains=query) | Q(patient__phone__icontains=query) | Q(family_member__full_name__icontains=query))
-        qs = qs.order_by("slot__start", "id")
+        qs, date_from, date_to = visit_queryset(request)
 
         paid = Payment.objects.filter(appointment__in=qs, status="paid").aggregate(total=Sum("amount"))["total"] or 0
         summary = {
@@ -284,6 +289,42 @@ class StaffVisitsView(APIView):
                 "results": StaffAppointmentSerializer(items, many=True).data,
             }
         )
+
+
+class StaffVisitsExportView(APIView):
+    permission_classes = [IsFrontDesk]
+
+    @extend_schema(responses=None)
+    def get(self, request):
+        import csv
+
+        from django.http import HttpResponse
+
+        qs, date_from, date_to = visit_queryset(request)
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="visits-{date_from}-{date_to}.csv"'
+        response.write("\ufeff")
+        writer = csv.writer(response, delimiter=";")
+        writer.writerow(["Дата", "Время", "Врач", "Специальность", "Пациент", "Для кого", "Телефон", "Статус", "Срочность", "Сумма, ₸", "Оплата"])
+        for item in qs.select_related("family_member"):
+            payment = Payment.objects.filter(appointment=item).first()
+            local = timezone.localtime(item.slot.start)
+            writer.writerow(
+                [
+                    local.date().isoformat(),
+                    local.strftime("%H:%M"),
+                    item.doctor.display_name,
+                    item.doctor.specialty.name,
+                    item.patient.full_name,
+                    item.family_member.full_name if item.family_member else "",
+                    item.patient.phone,
+                    item.status,
+                    item.urgency,
+                    item.final_price if item.final_price is not None else "",
+                    payment.status if payment else "",
+                ]
+            )
+        return response
 
 
 class StaffStatsView(APIView):
@@ -759,10 +800,51 @@ class WalkInSerializer(PatientInputSerializer):
     relation = serializers.ChoiceField(choices=["child", "parent", "spouse", "other"], required=False, default="other")
     doctor = serializers.IntegerField()
     urgency = serializers.ChoiceField(choices=["routine", "priority", "urgent"], default="routine")
+    slot_id = serializers.IntegerField(required=False, allow_null=True)
 
 
 class StaffWalkInView(APIView):
     permission_classes = [IsFrontDesk]
+
+    def book_for_later(self, request, data, doctor):
+        from .serializers import booking_rule_error
+
+        slot = TimeSlot.objects.filter(id=data["slot_id"], doctor=doctor, is_booked=False, start__gt=timezone.now()).first()
+        if slot is None:
+            texts = {
+                "ru": "Это время недоступно. Выберите другое.",
+                "kk": "Бұл уақыт қолжетімсіз. Басқасын таңдаңыз.",
+                "en": "This time is not available. Choose another.",
+            }
+            return Response({"slot_id": [texts[current_lang()]]}, status=400)
+        conflict, mode = phone_conflict(data["phone"], data["full_name"], data.get("same_person"), staff=True)
+        if conflict:
+            return Response(conflict, status=400)
+        patient, _ = Patient.objects.get_or_create(phone=data["phone"], defaults={"full_name": data["full_name"]})
+        member = None
+        if mode == "other":
+            member = patient.family.filter(full_name__iexact=data["full_name"]).first()
+        if mode != "other" or member is not None:
+            rule = booking_rule_error(patient, member, slot)
+            if rule:
+                return Response(rule, status=400)
+        if mode == "other" and member is None:
+            member = FamilyMember.objects.create(patient=patient, full_name=data["full_name"], relation=data.get("relation", "other"))
+        appointment = Appointment.objects.create(
+            patient=patient,
+            family_member=member,
+            doctor=doctor,
+            slot=slot,
+            urgency=data["urgency"],
+            urgency_confirmed=True,
+            status="booked",
+            queue_number=next_queue_number(doctor, slot.start),
+        )
+        slot.is_booked = True
+        slot.save()
+        record_audit(appointment, request.user, "booked_by_staff", patient.full_name)
+        notify_queue(doctor, timezone.localtime(slot.start).date())
+        return Response(StaffAppointmentSerializer(appointment).data, status=201)
 
     @extend_schema(request=WalkInSerializer, responses=StaffAppointmentSerializer)
     def post(self, request):
@@ -770,6 +852,9 @@ class StaffWalkInView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         doctor = get_object_or_404(Doctor, id=data["doctor"], is_active=True, specialty__is_active=True)
+
+        if data.get("slot_id"):
+            return self.book_for_later(request, data, doctor)
 
         now = timezone.now().replace(second=0, microsecond=0)
         day = timezone.localdate(now)

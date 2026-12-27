@@ -13,6 +13,7 @@ urlpatterns = [
     path("clinics/<slug:slug>/board/", views.BoardView.as_view()),
     path("staff/stats/", views.StaffStatsView.as_view()),
     path("staff/visits/", views.StaffVisitsView.as_view()),
+    path("staff/visits/export/", views.StaffVisitsExportView.as_view()),
     path("appointments/<uuid:token>/earlier/", views.AppointmentEarlierView.as_view()),
     path("appointments/<uuid:token>/offer/accept/", views.AppointmentOfferView.as_view()),
     path("appointments/<uuid:token>/offer/decline/", views.AppointmentDeclineView.as_view()),

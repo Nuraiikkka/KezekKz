@@ -59,6 +59,9 @@ class SlotListView(generics.ListAPIView):
             start__gt=now,
             start__lt=now + timedelta(days=7),
         )
+        doctor_id = self.request.query_params.get("doctor", "")
+        if doctor_id.isdigit():
+            return slots.filter(doctor_id=int(doctor_id))
         specialty = self.request.query_params.get("specialty")
         if not specialty:
             from rest_framework.exceptions import ValidationError

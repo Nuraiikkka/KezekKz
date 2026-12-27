@@ -129,6 +129,23 @@ export default function StaffVisits() {
     ? new Date(`${range.from}T12:00:00`).toLocaleDateString(locale, { dateStyle: 'full' })
     : `${new Date(`${range.from}T12:00:00`).toLocaleDateString(locale, { dateStyle: 'medium' })} – ${new Date(`${range.to}T12:00:00`).toLocaleDateString(locale, { dateStyle: 'medium' })}`
 
+  function exportExcel() {
+    const params = new URLSearchParams({ date_from: range.from, date_to: range.to, status })
+    if (doctor !== 'all') params.set('doctor', doctor)
+    if (search) params.set('q', search)
+    api
+      .get(`/staff/visits/export/?${params.toString()}`, { ...staffHeaders(), responseType: 'blob' })
+      .then((response) => {
+        const url = URL.createObjectURL(response.data)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `visits-${range.from}-${range.to}.csv`
+        link.click()
+        URL.revokeObjectURL(url)
+      })
+      .catch((err) => setError(getErrorText(err)))
+  }
+
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">{t('j.title')}</h1>
@@ -176,6 +193,10 @@ export default function StaffVisits() {
           </select>
         </label>
       </div>
+
+      <button type="button" onClick={exportExcel} className="btn-light mb-3">
+        {t('j.export')}
+      </button>
 
       {error && <p className="text-red-600">{error}</p>}
       {!data && !error && <p className="text-slate-500">{t('loading')}</p>}

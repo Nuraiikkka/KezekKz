@@ -210,6 +210,7 @@ export default function StaffClinic() {
   const [editClinic, setEditClinic] = useState(false)
   const [newClinic, setNewClinic] = useState(false)
   const [newSpec, setNewSpec] = useState(false)
+  const [tab, setTab] = useState('clinic')
   const [openDoctor, setOpenDoctor] = useState(null)
   const [error, setError] = useState('')
   const [denied, setDenied] = useState(false)
@@ -294,7 +295,25 @@ export default function StaffClinic() {
       <h1 className="text-2xl font-semibold">{t('c.title')}</h1>
       {error && <p className="text-red-600">{error}</p>}
 
-      <section className="card">
+      <div role="tablist" className="flex gap-2 overflow-x-auto sm:hidden">
+        {[
+          ['clinic', 'c.tabclinic'],
+          ['specialties', 'c.specialties'],
+          ['doctors', 'c.doctors'],
+        ].map(([key, label]) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-medium ${tab === key ? 'bg-brand-600 text-white' : 'bg-white text-slate-700 border border-slate-200'}`}
+          >
+            {t(label)}
+          </button>
+        ))}
+      </div>
+
+      <section className={`card ${tab === 'clinic' ? '' : 'max-sm:hidden'}`}>
         <div className="flex flex-wrap items-center gap-2">
           <label className="sr-only" htmlFor="clinic-select">
             {t('c.clinics')}
@@ -357,7 +376,7 @@ export default function StaffClinic() {
 
       {clinic && (
         <>
-          <section className="card">
+          <section className={`card ${tab === 'specialties' ? '' : 'max-sm:hidden'}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-semibold">{t('c.specialties')}</h2>
               <button type="button" onClick={() => setNewSpec(!newSpec)} className="btn-light max-w-full px-3 text-sm sm:px-5 sm:text-base">
@@ -383,7 +402,7 @@ export default function StaffClinic() {
             </div>
           </section>
 
-          <section className="card">
+          <section className={`card ${tab === 'doctors' ? '' : 'max-sm:hidden'}`}>
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-lg font-semibold">{t('c.doctors')}</h2>
               <button type="button" disabled={activeSpecialties.length === 0} onClick={() => setOpenDoctor(openDoctor === 'new' ? null : 'new')} className="btn">

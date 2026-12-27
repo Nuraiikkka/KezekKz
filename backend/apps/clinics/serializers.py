@@ -47,4 +47,4 @@ class TimeSlotSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TimeSlot
-        fields = ["id", "doctor", "start", "end"]
+        fields = ["id", "doctor", "doctor_id", "start", "end"]
