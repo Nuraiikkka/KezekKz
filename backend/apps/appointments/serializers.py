@@ -10,6 +10,7 @@ from apps.intake.routing import all_red_flags, need_emergency
 from .identity import is_owner, phone_conflict
 from .models import PAYMENT_METHODS, RECORD_KINDS, Appointment, FamilyMember, MedicalRecord, Patient, Payment
 from .payments import luhn_ok
+from .names import check_person_name
 from .queue import get_no_show_risk, get_queue_info, next_queue_number
 
 
@@ -35,15 +36,7 @@ class PatientInputSerializer(serializers.Serializer):
         return normalize_phone(value)
 
     def validate_full_name(self, value):
-        value = " ".join(value.split())
-        if len(value) < 2 or "<" in value or ">" in value or not any(ch.isalpha() for ch in value):
-            texts = {
-                "ru": "Введите настоящее имя: буквы, без символов < >.",
-                "kk": "Нақты атыңызды енгізіңіз: әріптер, < > белгілерісіз.",
-                "en": "Enter a real name: letters only, no < > characters.",
-            }
-            raise serializers.ValidationError(texts[current_lang()])
-        return value
+        return check_person_name(value)
 
 
 def age_of(birth_date):
@@ -57,6 +50,9 @@ class FamilyMemberSerializer(serializers.ModelSerializer):
     age = serializers.SerializerMethodField()
     birth_date = serializers.DateField()
     full_name = serializers.CharField(max_length=200)
+
+    def validate_full_name(self, value):
+        return check_person_name(value)
 
     class Meta:
         model = FamilyMember
@@ -401,6 +397,9 @@ class PatientProfileSerializer(serializers.ModelSerializer):
         fields = ["id", "full_name", "phone", "birth_date", "conditions"]
         read_only_fields = ["id", "phone"]
 
+    def validate_full_name(self, value):
+        return check_person_name(value)
+
 
 class MedicalRecordSerializer(serializers.ModelSerializer):
     class Meta:
@@ -437,6 +436,9 @@ class LoginSerializer(PinSerializer):
 class RegisterSerializer(PinSerializer):
     full_name = serializers.CharField(max_length=200, error_messages={"required": "Name is required."})
     phone = serializers.CharField()
+
+    def validate_full_name(self, value):
+        return check_person_name(value)
 
     def validate_phone(self, value):
         return normalize_phone(value)

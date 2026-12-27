@@ -6,6 +6,8 @@ import { StatusBadge } from '../components/Badge.jsx'
 import BackLink from '../components/BackLink.jsx'
 import FamilyCard from '../components/FamilyCard.jsx'
 import { useLang } from '../i18n.jsx'
+import NameFields from '../components/NameFields.jsx'
+import { fullNameOk } from '../names.js'
 import { getProfile, getTokens, saveProfile } from '../visits.js'
 
 const ACTIVE = ['booked', 'checked_in', 'in_progress']
@@ -90,7 +92,11 @@ function Login({ onLogin }) {
   function submit(event) {
     event.preventDefault()
     setError('')
-    if (!phone.trim() || !pin.trim() || (mode === 'register' && !name.trim())) {
+    if (mode === 'register' && !fullNameOk(name)) {
+      setError(t('name.err'))
+      return
+    }
+    if (!phone.trim() || !pin.trim()) {
       setError(t('my.fill'))
       return
     }
@@ -183,7 +189,9 @@ function Login({ onLogin }) {
       <form onSubmit={submit}>
         <div className="grid gap-3 sm:grid-cols-2">
           {mode === 'register' && (
-            <input className="input sm:col-span-2" aria-label={t('my.name')} placeholder={t('my.name')} value={name} onChange={(event) => setName(event.target.value)} />
+            <div className="sm:col-span-2">
+              <NameFields idPrefix="register" value={name} onChange={setName} />
+            </div>
           )}
           <input className="input" aria-label={t('my.phone')} placeholder={t('my.phone')} value={phone} onChange={(event) => setPhone(event.target.value)} />
           <input
@@ -255,6 +263,7 @@ function Cabinet({ onLogout }) {
 
   function save(event) {
     event.preventDefault()
+    if (!fullNameOk(form.full_name)) return
     const body = { full_name: form.full_name, conditions: form.conditions, birth_date: form.birth_date || null }
     api.patch('/patient/me/', body, header).then((response) => {
       setData(response.data)
@@ -306,13 +315,10 @@ function Cabinet({ onLogout }) {
       <form onSubmit={save} className="card mt-4">
         <h2 className="mb-3 font-medium">{t('my.profile')}</h2>
         <div className="grid gap-3 sm:grid-cols-2">
-          <input
-            className="input"
-            aria-label={t('my.name')}
-            placeholder={t('my.name')}
-            value={form.full_name}
-            onChange={(event) => change({ ...form, full_name: event.target.value })}
-          />
+          <div className="sm:col-span-2">
+            {!fullNameOk(form.full_name) && <p className="mb-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-800">{t('name.fix')}</p>}
+            <NameFields idPrefix="profile" value={form.full_name} onChange={(full) => change({ ...form, full_name: full })} />
+          </div>
           <input
             className="input"
             type="date"

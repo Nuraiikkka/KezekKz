@@ -90,7 +90,7 @@ class WalkInTests(BaseTest):
         self.login()
         for phone in ("+77010000001", "+77010000002"):
             response = self.client.post(
-                "/api/staff/walk-in/", {"doctor": self.doctor.id, "full_name": "Walker", "phone": phone}, format="json"
+                "/api/staff/walk-in/", {"doctor": self.doctor.id, "full_name": "Walker Test", "phone": phone}, format="json"
             )
             self.assertEqual(response.status_code, 201, response.data)
         starts = list(Appointment.objects.values_list("slot__start", flat=True))
@@ -282,12 +282,12 @@ class IdentityAndFlowTests(BaseTest):
             {"clinic": "test", "answers": {**__import__("apps.intake.tests", fromlist=["make_answers"]).make_answers(has_conditions="yes", conditions_text="penicillin allergy")}},
             format="json",
         ).data["id"]
-        self.post_booking(self.slots[1], "Other", same=False, intake_id=intake)
+        self.post_booking(self.slots[1], "Other Person", same=False, intake_id=intake)
         self.assertEqual(Patient.objects.get().conditions, "")
 
     def test_pin_only_from_first_booking(self):
         self.post_booking(self.slots[0], "Aru Test")
-        self.post_booking(self.slots[1], "Other", same=False)
+        self.post_booking(self.slots[1], "Other Person", same=False)
         second = Appointment.objects.order_by("id").last()
         first = Appointment.objects.order_by("id").first()
         refused = self.client.post("/api/patient/pin/", {"token": str(second.token), "pin": "4321"}, format="json")
@@ -351,6 +351,17 @@ class IdentityAndFlowTests(BaseTest):
         self.assertIn("crisis", danger_flags({"reason_text": "нет, не хочу жить"}))
         self.assertIn("crisis", danger_flags({"reason_text": "өмір сүргім келмейді"}))
         self.assertEqual(danger_flags({"reason_text": "нет суицидальных мыслей"}), [])
+
+    def test_name_validation(self):
+        from rest_framework.exceptions import ValidationError
+
+        from apps.appointments.names import check_person_name
+
+        for good in ["Нұрай Айтбазар", "Анна-Мария Ким", "Nuray O'Neil", "Анна Ю", "Айгерим Нурлановна Ли"]:
+            self.assertEqual(check_person_name(good), good)
+        for bad in ["N. A", "Нурай А.", "123 456", "Нурай", "", "А Б В", "Ann <b> Kim"]:
+            with self.assertRaises(ValidationError):
+                check_person_name(bad)
 
     def test_more_dangerous_phrases(self):
         from apps.intake.danger import danger_flags

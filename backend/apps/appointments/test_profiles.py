@@ -304,7 +304,7 @@ class ForgotPinTests(SmartFeaturesBase):
         self.assertEqual(login.status_code, 400)
 
         again = self.client.post(
-            "/api/patient/register/", {"full_name": "Aru", "phone": "+77011234567", "pin": "5555"}, format="json"
+            "/api/patient/register/", {"full_name": "Aru Test", "phone": "+77011234567", "pin": "5555"}, format="json"
         )
         self.assertEqual(again.status_code, 201)
 

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import api, { getErrorText } from '../api.js'
 import { useLang } from '../i18n.jsx'
+import NameFields from './NameFields.jsx'
+import { fullNameOk } from '../names.js'
 
 const RELATIONS = ['child', 'parent', 'spouse', 'other']
 
@@ -24,13 +26,9 @@ export function FamilyForm({ token, onAdded }) {
 
   return (
     <div className="grid gap-2 sm:grid-cols-2">
-      <input
-        className="input sm:col-span-2"
-        aria-label={t('fam.name')}
-        placeholder={t('fam.name')}
-        value={form.full_name}
-        onChange={(event) => setForm({ ...form, full_name: event.target.value })}
-      />
+      <div className="sm:col-span-2">
+        <NameFields idPrefix="family" value={form.full_name} onChange={(full) => setForm({ ...form, full_name: full })} />
+      </div>
       <label className="text-sm text-slate-600">
         {t('fam.birth')}
         <input
@@ -52,7 +50,7 @@ export function FamilyForm({ token, onAdded }) {
         </select>
       </label>
       {error && <p className="text-sm text-red-600 sm:col-span-2">{error}</p>}
-      <button type="button" onClick={add} disabled={form.full_name.trim().length < 2 || !form.birth_date} className="btn sm:col-span-2">
+      <button type="button" onClick={add} disabled={!fullNameOk(form.full_name) || !form.birth_date} className="btn sm:col-span-2">
         {t('fam.add')}
       </button>
     </div>

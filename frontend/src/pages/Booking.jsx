@@ -8,6 +8,8 @@ import { almatyDay, almatyHour } from '../tz.js'
 import NeedsForm from '../components/NeedsForm.jsx'
 import Steps from '../components/Steps.jsx'
 import { useLang } from '../i18n.jsx'
+import NameFields from '../components/NameFields.jsx'
+import { fullNameOk } from '../names.js'
 import { addToken, getProfile, saveProfile } from '../visits.js'
 
 function savedIntake(slug) {
@@ -127,7 +129,7 @@ export default function Booking() {
 
   const visibleSlots = filtered.filter((slot) => dayKey(slot.start) === currentDay)
   const hasEarlier = !showAll && slots.length > 0 && filtered.length > 0 && new Date(slots[0].start) < new Date(filtered[0].start)
-  const nameOk = name.trim().length >= 2
+  const nameOk = fullNameOk(name)
   const phoneOk = validPhone(phone)
 
   function dayName(key) {
@@ -153,7 +155,7 @@ export default function Booking() {
     setError('')
     setConflict(null)
     setVerifyHint(false)
-    if (!nameOk) return setError(t('b.badname'))
+    if (!nameOk) return setError(t('name.err'))
     if (!phoneOk) return setError(t('b.badphone'))
     const data = {
       intake_id: intake.id,
@@ -387,14 +389,7 @@ export default function Booking() {
 
       <div className="card mt-4">
         <h2 className="mb-3 text-lg font-semibold">{t('b.sec_contact')}</h2>
-        <label htmlFor="patient-name" className="block text-sm font-medium">{t('b.name')}</label>
-        <input
-          id="patient-name"
-          className="input mt-1"
-          autoComplete="name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
+        <NameFields idPrefix="patient" value={name} onChange={setName} />
 
         <label htmlFor="patient-phone" className="mt-3 block text-sm font-medium">{t('b.phone')}</label>
         <input

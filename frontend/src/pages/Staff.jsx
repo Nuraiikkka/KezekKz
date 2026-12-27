@@ -6,6 +6,8 @@ import api, { getErrorText } from '../api.js'
 import { StatusBadge } from '../components/Badge.jsx'
 import ConfirmCash from '../components/ConfirmCash.jsx'
 import { useLang } from '../i18n.jsx'
+import NameFields from '../components/NameFields.jsx'
+import { fullNameOk } from '../names.js'
 import { relationText } from '../relation.js'
 import { addDays, clearStaffSession, loadFilters, saveFilters, saveStaffSession, staffHeaders } from '../staffApi.js'
 
@@ -300,6 +302,7 @@ function Dashboard({ onLogout }) {
     if (event) event.preventDefault()
     setWalkError('')
     setWalkConflict(null)
+    if (!fullNameOk(walk.full_name)) return setWalkError(t('name.err'))
     const body = { ...walk, doctor: Number(allDoctors ? walkDoctor || doctors[0]?.id : doctorId) }
     if (samePerson !== null) body.same_person = samePerson
     if (samePerson === false) body.relation = walkRelation
@@ -479,10 +482,9 @@ function Dashboard({ onLogout }) {
           </button>
         ) : (
           <form onSubmit={addWalkIn} className="card grid gap-3 sm:grid-cols-4">
-            <label className="text-sm text-slate-600 sm:col-span-2">
-              {t('w.name')}
-              <input required className="input mt-1" value={walk.full_name} onChange={(event) => setWalk({ ...walk, full_name: event.target.value })} />
-            </label>
+            <div className="text-sm text-slate-600 sm:col-span-2">
+              <NameFields idPrefix="walk" value={walk.full_name} onChange={(full) => setWalk({ ...walk, full_name: full })} />
+            </div>
             <label className="text-sm text-slate-600">
               {t('w.phone')}
               <input required className="input mt-1" placeholder="+7 7__ ___ __ __" value={walk.phone} onChange={(event) => setWalk({ ...walk, phone: event.target.value })} />
