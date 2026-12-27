@@ -4,7 +4,7 @@ import BackLink from '../components/BackLink.jsx'
 import { useLang } from '../i18n.jsx'
 
 export default function Board() {
-  const { t } = useLang()
+  const { t, locale } = useLang()
   const [rows, setRows] = useState([])
   const [clinic, setClinic] = useState(null)
   const [clinics, setClinics] = useState([])
@@ -79,6 +79,14 @@ export default function Board() {
         </select>
       </div>
 
+      {rows.length > 0 && rows.every((row) => !row.open_today) && (
+        <p className="mb-4 rounded-xl bg-slate-100 p-4 text-center text-lg font-medium text-slate-700" role="status">
+          {t('board.closed')}
+          {rows.find((row) => row.next_open)
+            ? ` ${t('board.opensat')} ${new Date(rows.filter((row) => row.next_open).map((row) => row.next_open).sort()[0]).toLocaleString(locale, { weekday: 'long', hour: '2-digit', minute: '2-digit', hour12: false })}.`
+            : ''}
+        </p>
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {shown.map((row) => (
           <div key={row.room} className="overflow-hidden rounded-2xl bg-brand-900 text-white shadow-lg">
@@ -98,7 +106,7 @@ export default function Board() {
               <div className="text-7xl font-bold tabular-nums">{row.now_serving || '—'}</div>
               <div className="mt-3 text-xs uppercase tracking-wide text-brand-200">{t('board.next')}</div>
               <div className="mt-1 flex justify-center gap-2">
-                {row.next.length === 0 && <span className="text-brand-200">{t('board.nobody')}</span>}
+                {row.next.length === 0 && <span className="text-brand-200">{row.open_today ? t('board.nobody') : t('board.closedrow')}</span>}
                 {row.next.map((number) => (
                   <span key={number} className="rounded-lg bg-white/15 px-3 py-1 text-xl font-semibold tabular-nums">
                     {number}

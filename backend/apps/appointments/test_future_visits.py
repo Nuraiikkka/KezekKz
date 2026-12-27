@@ -365,6 +365,13 @@ class IdentityAndFlowTests(BaseTest):
             with self.assertRaises(ValidationError):
                 check_person_name(bad)
 
+    def test_noise_text_is_rejected(self):
+        from apps.intake.tests import make_answers
+
+        answers = make_answers(reason="other", reason_text="ааааа")
+        response = self.client.post("/api/intake/", {"clinic": "test", "answers": answers}, format="json")
+        self.assertEqual(response.status_code, 400)
+
     def test_booking_rules(self):
         self.assertEqual(self.post_booking(self.slots[0], "Aru Test").status_code, 201)
         again = self.post_booking(self.slots[1], "Aru Test")

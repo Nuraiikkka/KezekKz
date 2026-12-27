@@ -187,6 +187,16 @@ class BookingSerializer(serializers.Serializer):
                 raise serializers.ValidationError({"family_member_id": "Family member not found."})
             data["member"] = member
 
+        member_age = age_of(data["member"].birth_date) if data.get("member") else None
+        group = intake.answers.get("age_group")
+        if member_age is not None and ((member_age < 18 and group in ("adult", "senior")) or (member_age >= 18 and group == "child")):
+            texts = {
+                "ru": "Возраст в анкете не совпадает с возрастом выбранного человека. Пройдите анкету заново и выберите правильный возраст.",
+                "kk": "Сауалнамадағы жас таңдалған адамның жасына сәйкес келмейді. Сауалнаманы қайта толтырып, дұрыс жасты таңдаңыз.",
+                "en": "The age in the questionnaire does not match the selected person. Fill it in again with the right age.",
+            }
+            raise serializers.ValidationError({"detail": texts[lang], "code": "age_mismatch"})
+
         person = data.get("member")
         check_rules = True
         if person is None and mode == "other":

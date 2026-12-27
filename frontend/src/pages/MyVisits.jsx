@@ -208,7 +208,7 @@ function Login({ onLogin }) {
         {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
         <button className="btn-light mt-3 w-full">{mode === 'login' ? t('my.enter') : t('my.create')}</button>
         {mode === 'login' && (
-          <button type="button" onClick={() => setForgot(!forgot)} className="mt-2 text-sm text-slate-500 underline">
+          <button type="button" onClick={() => setForgot(!forgot)} className="mt-2 inline-flex min-h-11 items-center text-sm text-slate-600 underline">
             {t('f.pin')}
           </button>
         )}

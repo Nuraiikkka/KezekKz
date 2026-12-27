@@ -43,6 +43,8 @@ def get_urgency(answers):
 
 
 def get_specialty(answers, codes):
+    if answers.get("age_group") == "child" and "pediatrician" in codes:
+        return "pediatrician"
     if "chest_pain" in all_red_flags(answers) and "cardiologist" in codes:
         return "cardiologist"
 

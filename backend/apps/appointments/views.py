@@ -185,8 +185,13 @@ class BoardView(APIView):
             serving = [item.queue_number for item in queue if item.status == "in_progress"]
             waiting = [item.queue_number for item in queue if item.status != "in_progress"]
             sensitive = doctor.specialty.code in SENSITIVE_SPECIALTIES
+            day_start = timezone.make_aware(datetime.combine(today, datetime.min.time()))
+            todays = doctor.slots.filter(start__gte=day_start, start__lt=day_start + timedelta(days=1))
+            upcoming = doctor.slots.filter(start__gte=day_start + timedelta(days=1)).order_by("start").first()
             rows.append(
                 {
+                    "open_today": todays.exists(),
+                    "next_open": upcoming.start if upcoming else None,
                     "doctor": "" if sensitive else doctor.display_name,
                     "specialty": "" if sensitive else doctor.specialty.name,
                     "specialty_code": "" if sensitive else doctor.specialty.code,

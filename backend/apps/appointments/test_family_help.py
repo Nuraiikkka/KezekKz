@@ -20,9 +20,11 @@ class FamilyAndHelpBase(SmartFeaturesBase):
         return self.client.post("/api/patient/family/", data, format="json", **self.header)
 
     def booking_data(self, slot, **extra):
+        child = "family_member_id" in extra
         return {
-            "intake_id": self.make_intake(),
+            "intake_id": self.make_intake(age_group="child") if child else self.make_intake(),
             "slot_id": slot.id,
+            "specialty_code": slot.doctor.specialty.code,
             "patient": {"full_name": "Aru Test", "phone": "+77011234567"},
             **extra,
         }

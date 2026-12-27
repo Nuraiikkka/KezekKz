@@ -143,7 +143,7 @@ function SpecialtyForm({ clinicId, templates, onSaved, onCancel }) {
         </>
       )}
       {error && <p className="text-sm text-red-600 sm:col-span-3">{error}</p>}
-      <div className="flex gap-2 sm:col-span-3">
+      <div className="flex flex-wrap gap-2 sm:col-span-3">
         <button disabled={mode === 'custom' && custom.name.trim().length < 2} className="btn">
           {t('c.addspec')}
         </button>
@@ -358,9 +358,9 @@ export default function StaffClinic() {
       {clinic && (
         <>
           <section className="card">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-semibold">{t('c.specialties')}</h2>
-              <button type="button" onClick={() => setNewSpec(!newSpec)} className="btn-light">
+              <button type="button" onClick={() => setNewSpec(!newSpec)} className="btn-light max-w-full px-3 text-sm sm:px-5 sm:text-base">
                 {t('c.addspec')}
               </button>
             </div>

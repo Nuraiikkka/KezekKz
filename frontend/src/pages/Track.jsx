@@ -150,7 +150,7 @@ export default function Track() {
   const minutesToVisit = (new Date(appointment.slot_start).getTime() - Date.now()) / 60000
   const showNumber =
     ['booked', 'checked_in', 'in_progress'].includes(appointment.status) && queue.is_today && (appointment.status !== 'booked' || minutesToVisit <= 60)
-  const checkInTime = new Date(new Date(appointment.slot_start).getTime() - 60 * 60000).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false })
+  const checkInTime = new Date(new Date(appointment.slot_start).getTime() - 60 * 60000).toLocaleString(locale, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: false })
 
   return (
     <div>

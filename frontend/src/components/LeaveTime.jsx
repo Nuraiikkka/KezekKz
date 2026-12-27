@@ -60,7 +60,7 @@ export default function LeaveTime({ appointment }) {
           onChange={(event) => changeTravel(event.target.value)}
         />
       </label>
-      <p className="mt-2 text-xs text-slate-500">{t('leave.live')}</p>
+      <p className="mt-2 text-xs text-slate-500">{appointment.queue && appointment.queue.is_today ? t('leave.live') : t('leave.plan')}</p>
     </div>
   )
 }

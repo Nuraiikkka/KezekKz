@@ -45,6 +45,14 @@ export default function Home() {
       <section className="rounded-3xl bg-gradient-to-br from-brand-700 to-brand-500 p-7 text-white shadow-lg">
         <h1 className="text-3xl font-bold leading-tight">{t('home.title')}</h1>
         <p className="mt-3 max-w-xl text-brand-50">{t('home.text')}</p>
+        {clinics.length === 0 && (
+          <Link
+            to="/clinics/pilot-clinic/questions"
+            className="mt-5 inline-flex min-h-12 items-center justify-center rounded-xl bg-white px-6 py-3 text-lg font-semibold text-brand-700 shadow transition hover:bg-brand-50"
+          >
+            {t('home.book')}
+          </Link>
+        )}
         {clinics[0] && clinics.length === 1 && (
           <Link
             to={`/clinics/${clinics[0].slug}/questions`}
