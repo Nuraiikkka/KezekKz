@@ -244,6 +244,7 @@ class IdentityAndFlowTests(BaseTest):
             "intake_id": intake_id or self.make_intake(),
             "slot_id": slot.id,
             "patient": {"full_name": name, "phone": phone},
+            "ack_103": True,
         }
         if same is not None:
             data["same_person"] = same
@@ -254,13 +255,14 @@ class IdentityAndFlowTests(BaseTest):
         response = self.post_booking(self.slots[1], "Another Person")
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["code"], ["phone_taken"])
-        self.assertEqual(response.json()["masked_name"], ["Ar*** Te***"])
+        self.assertEqual(response.json()["masked_name"], [""])
         self.assertEqual(Appointment.objects.count(), 1)
 
     def test_same_person_needs_a_matching_name(self):
         self.post_booking(self.slots[0], "Aru Test")
         faked = self.post_booking(self.slots[1], "Totally Different", same=True)
         self.assertEqual(faked.json()["code"], ["phone_verify"])
+        Appointment.objects.update(status="cancelled")
         ok = self.post_booking(self.slots[1], "Aru Tester", same=True)
         self.assertEqual(ok.status_code, 201)
         self.assertEqual(Appointment.objects.first().patient.full_name, "Aru Test")
@@ -362,6 +364,27 @@ class IdentityAndFlowTests(BaseTest):
         for bad in ["N. A", "Нурай А.", "123 456", "Нурай", "", "А Б В", "Ann <b> Kim"]:
             with self.assertRaises(ValidationError):
                 check_person_name(bad)
+
+    def test_booking_rules(self):
+        self.assertEqual(self.post_booking(self.slots[0], "Aru Test").status_code, 201)
+        again = self.post_booking(self.slots[1], "Aru Test")
+        self.assertEqual(again.status_code, 400)
+        self.assertEqual(again.json()["code"], ["same_doctor"])
+
+    def test_server_requires_103_ack(self):
+        from apps.intake.tests import make_answers
+
+        intake = self.client.post("/api/intake/", {"clinic": "test", "answers": make_answers(red_flags=["chest_pain"])}, format="json").data["id"]
+        data = {"intake_id": intake, "slot_id": self.slots[0].id, "patient": {"full_name": "Aru Test", "phone": "+77011234567"}}
+        refused = self.client.post("/api/appointments/", data, format="json")
+        self.assertEqual(refused.json()["code"], ["ack103"])
+        data["ack_103"] = True
+        self.assertNotIn("ack103", self.client.post("/api/appointments/", data, format="json").json().get("code", []))
+
+    def test_head_injury_is_dangerous(self):
+        from apps.intake.danger import danger_flags
+
+        self.assertIn("neuro_emergency", danger_flags({"reason_text": "Ударился головой, рвота, двоится в глазах"}))
 
     def test_more_dangerous_phrases(self):
         from apps.intake.danger import danger_flags

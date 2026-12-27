@@ -731,6 +731,14 @@ function Dashboard({ onLogout }) {
                   {t('act.no_show')}
                 </button>
               )}
+              {['booked', 'checked_in'].includes(item.status) && (
+                <button
+                  onClick={() => window.confirm(t('s.cancelconfirm')) && update(item.id, { status: 'cancelled' })}
+                  className="btn-light px-3 py-1 text-sm text-red-700"
+                >
+                  {t('s.cancelvisit')}
+                </button>
+              )}
               {item.status === 'no_show' && (
                 <button onClick={() => restore(item.id)} className="btn px-3 py-1 text-sm">
                   {t('s.restore')}

@@ -29,3 +29,16 @@ urlpatterns = [
     path("api/", include("apps.intake.urls")),
     path("api/", include("apps.appointments.urls")),
 ]
+
+
+def api_not_found(request, exception=None):
+    from django.http import JsonResponse
+
+    if request.path.startswith("/api/"):
+        return JsonResponse({"detail": "Not found."}, status=404)
+    from django.views.defaults import page_not_found
+
+    return page_not_found(request, exception)
+
+
+handler404 = api_not_found

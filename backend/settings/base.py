@@ -82,6 +82,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login": "1000/min" if TESTING else "10/min",
         "booking": "1000/min" if TESTING else "20/hour",
+        "intake": "1000/min" if TESTING else "60/hour",
     },
 }
 

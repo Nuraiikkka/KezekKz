@@ -59,11 +59,11 @@ def phone_conflict(phone, name, same_person, owner_token="", staff=False):
     if is_owner(existing, owner_token):
         return None, "other" if same_person is False else None
     lang = current_lang()
-    shown = existing.full_name if staff else mask_name(existing.full_name)
+    shown = existing.full_name if staff else ""
     if same_person is None:
         return {"phone": [TEXTS["phone_taken"][lang]], "code": ["phone_taken"], "masked_name": [shown]}, None
     if same_person is False:
         return None, "other"
     if staff or names_overlap(existing.full_name, name):
         return None, "same"
-    return {"phone": [TEXTS["phone_verify"][lang]], "code": ["phone_verify"], "masked_name": [shown]}, None
+    return {"phone": [TEXTS["phone_verify"][lang]], "code": ["phone_verify"]}, None

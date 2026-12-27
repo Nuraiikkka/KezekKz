@@ -19,7 +19,7 @@ export function getErrorText(error) {
   }
   const data = error.response.data
   if (data.detail) {
-    return data.detail
+    return Array.isArray(data.detail) ? data.detail[0] : data.detail
   }
   const first = Object.values(data)[0]
   if (Array.isArray(first)) {

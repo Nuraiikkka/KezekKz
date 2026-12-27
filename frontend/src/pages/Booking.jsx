@@ -163,6 +163,7 @@ export default function Booking() {
       specialty_code: specialtyCode,
       patient: { full_name: name.trim(), phone: phone.replace(/[\s()-]/g, '') },
       needs,
+      ack_103: ack103,
     }
     if (memberId && memberId !== 'new') data.family_member_id = Number(memberId)
     if (samePerson !== null) data.same_person = samePerson
@@ -171,7 +172,7 @@ export default function Booking() {
       .post('/appointments/', data, { headers: { 'X-Patient-Token': patientToken() } })
       .then((response) => {
         addToken(response.data.token)
-        saveProfile({ name: name.trim(), phone })
+        if (!response.data.for_member) saveProfile({ name: name.trim(), phone })
         navigate(`/track/${response.data.token}`)
       })
       .catch((err) => {
@@ -411,7 +412,7 @@ export default function Booking() {
         {conflict && (
           <div role="alertdialog" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
             <p className="font-medium">
-              {t('b.phonetaken')} «{conflict.masked}». {t('b.samequestion')}
+              {t('b.phonetaken')} {t('b.samequestion')}
             </p>
             <label className="mt-3 block text-xs text-amber-900">
               {t('b.relationq')}

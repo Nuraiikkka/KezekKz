@@ -304,7 +304,9 @@ class StaffStatsView(APIView):
 
         delays = []
         for item in completed.filter(started_at__isnull=False).select_related("slot"):
-            delays.append(max(0, (item.started_at - item.slot.start).total_seconds() / 60))
+            late = (item.started_at - item.slot.start).total_seconds() / 60
+            if late <= 180:
+                delays.append(max(0, late))
 
         by_doctor = []
         for doctor in Doctor.objects.all().select_related("specialty"):
@@ -621,6 +623,7 @@ STAFF_TEXTS = {
     "restore": {"ru": "Вернуть в очередь нельзя: время уже занято или прошло.", "kk": "Кезекке қайтару мүмкін емес: уақыт бос емес немесе өтіп кеткен.", "en": "Cannot restore: the time is taken or has passed."},
     "price": {"ru": "Сумма должна быть от 0 до 500 000 ₸.", "kk": "Сома 0-ден 500 000 ₸-ға дейін болуы керек.", "en": "The amount must be between 0 and 500,000 ₸."},
     "busy": {"ru": "У этого врача уже есть пациент на приёме. Сначала завершите его приём.", "kk": "Бұл дәрігерде қабылдауда пациент бар. Алдымен оның қабылдауын аяқтаңыз.", "en": "This doctor already has a patient in progress. Finish that visit first."},
+    "nocancel": {"ru": "Отменить можно только запись, которая ещё не началась.", "kk": "Тек басталмаған жазылуды болдырмауға болады.", "en": "Only an appointment that has not started can be cancelled."},
     "notstarted": {"ru": "Сначала нажмите «Начать», потом «Готово».", "kk": "Алдымен «Бастау», кейін «Дайын» түймесін басыңыз.", "en": "Press Start first, then Done."},
     "undopaid": {"ru": "Нельзя отменить «Готово»: по этому визиту уже есть оплата.", "kk": "«Дайын» белгісін болдырмау мүмкін емес: бұл визит бойынша төлем бар.", "en": "Cannot undo Done: this visit already has a payment."},
     "forbidden": {"ru": "У вас нет доступа к этому пациенту.", "kk": "Бұл пациентке қолжетімділігіңіз жоқ.", "en": "You do not have access to this patient."},
@@ -668,6 +671,8 @@ class StaffAppointmentUpdateView(APIView):
             return Response({"status": [staff_text("undopaid")]}, status=400)
         if new_status == "completed" and old_status != "completed" and old_status != "in_progress":
             return Response({"status": [staff_text("notstarted")]}, status=400)
+        if new_status == "cancelled" and old_status not in ("booked", "checked_in", "cancelled"):
+            return Response({"status": [staff_text("nocancel")]}, status=400)
         if new_status == "no_show" and old_status != "no_show" and appointment.slot.start - now > timedelta(minutes=15):
             return Response({"status": [staff_text("noshow")]}, status=400)
         restoring = old_status == "no_show" and new_status == "booked"

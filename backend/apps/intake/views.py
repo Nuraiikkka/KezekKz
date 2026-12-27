@@ -1,3 +1,4 @@
+from rest_framework.throttling import ScopedRateThrottle
 from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -21,6 +22,9 @@ class QuestionListView(APIView):
 
 
 class IntakeCreateView(APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "intake"
+
     @extend_schema(request=IntakeInputSerializer, responses=IntakeSerializer)
     def post(self, request):
         serializer = IntakeInputSerializer(data=request.data)

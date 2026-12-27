@@ -60,9 +60,11 @@ class SlotListView(generics.ListAPIView):
             start__lt=now + timedelta(days=7),
         )
         specialty = self.request.query_params.get("specialty")
-        if specialty:
-            slots = slots.filter(doctor__specialty__code=specialty)
-        return slots
+        if not specialty:
+            from rest_framework.exceptions import ValidationError
+
+            raise ValidationError({"specialty": "Choose a specialty."})
+        return slots.filter(doctor__specialty__code=specialty)
 
 
 class DoctorDelayView(APIView):

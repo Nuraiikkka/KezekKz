@@ -85,6 +85,48 @@ SLOT_TEXTS = {
 }
 
 
+BOOKING_TEXTS = {
+    "limit": {
+        "ru": "У этого пациента уже 3 активные записи. Отмените одну из них или дождитесь приёма.",
+        "kk": "Бұл науқастың 3 белсенді жазылуы бар. Біреуін болдырмаңыз немесе қабылдауды күтіңіз.",
+        "en": "This patient already has 3 active appointments. Cancel one or wait for the visit.",
+    },
+    "same_doctor": {
+        "ru": "У вас уже есть активная запись к этому врачу. Перенесите её вместо новой.",
+        "kk": "Бұл дәрігерге белсенді жазылуыңыз бар. Жаңасының орнына ауыстырыңыз.",
+        "en": "You already have an active appointment with this doctor. Reschedule it instead.",
+    },
+    "overlap": {
+        "ru": "В это время у пациента уже есть другая запись. Выберите другое время.",
+        "kk": "Бұл уақытта науқастың басқа жазылуы бар. Басқа уақыт таңдаңыз.",
+        "en": "The patient already has another appointment at this time. Choose another time.",
+    },
+    "ack103": {
+        "ru": "Подтвердите, что вы поняли: при таких симптомах нужно звонить 103.",
+        "kk": "Мұндай белгілерде 103-ке қоңырау шалу керек екенін түсінгеніңізді растаңыз.",
+        "en": "Please confirm that you understand: with these symptoms you should call 103.",
+    },
+}
+
+MAX_ACTIVE = 3
+
+
+def booking_rule_error(patient, member, slot):
+    if patient is None:
+        return None
+    from .models import ACTIVE_STATUSES
+
+    active = Appointment.objects.filter(patient=patient, family_member=member, status__in=ACTIVE_STATUSES, slot__end__gt=timezone.now())
+    lang = current_lang()
+    if active.count() >= MAX_ACTIVE:
+        return {"detail": BOOKING_TEXTS["limit"][lang], "code": "booking_limit"}
+    if active.filter(slot__start__lt=slot.end, slot__end__gt=slot.start).exists():
+        return {"slot_id": BOOKING_TEXTS["overlap"][lang], "code": "booking_overlap"}
+    if active.filter(doctor=slot.doctor).exists():
+        return {"detail": BOOKING_TEXTS["same_doctor"][lang], "code": "same_doctor"}
+    return None
+
+
 class BookingSerializer(serializers.Serializer):
     intake_id = serializers.IntegerField()
     slot_id = serializers.IntegerField()
@@ -93,6 +135,7 @@ class BookingSerializer(serializers.Serializer):
     family_member_id = serializers.IntegerField(required=False, allow_null=True)
     same_person = serializers.BooleanField(required=False, allow_null=True, default=None)
     relation = serializers.ChoiceField(choices=["child", "parent", "spouse", "other"], required=False, default="other")
+    ack_103 = serializers.BooleanField(required=False, default=False)
     needs = NeedsSerializer(required=False)
 
     def validate(self, data):
@@ -118,6 +161,9 @@ class BookingSerializer(serializers.Serializer):
         if not slot.doctor.is_active or not slot.doctor.specialty.is_active:
             raise serializers.ValidationError({"slot_id": SLOT_TEXTS["inactive"][lang], "code": "slot_taken"})
 
+        if need_emergency(intake.answers) and not data.get("ack_103"):
+            raise serializers.ValidationError({"detail": BOOKING_TEXTS["ack103"][lang], "code": "ack103"})
+
         request = self.context.get("request")
         owner_token = request.headers.get("X-Patient-Token", "") if request else ""
         conflict, mode = phone_conflict(data["patient"]["phone"], data["patient"]["full_name"], data.get("same_person"), owner_token)
@@ -140,6 +186,16 @@ class BookingSerializer(serializers.Serializer):
             if member is None:
                 raise serializers.ValidationError({"family_member_id": "Family member not found."})
             data["member"] = member
+
+        person = data.get("member")
+        check_rules = True
+        if person is None and mode == "other":
+            owner_row = Patient.objects.filter(phone=data["patient"]["phone"]).first()
+            person = owner_row.family.filter(full_name__iexact=data["patient"]["full_name"]).first() if owner_row else None
+            check_rules = person is not None
+        rule = booking_rule_error(Patient.objects.filter(phone=data["patient"]["phone"]).first(), person, slot) if check_rules else None
+        if rule:
+            raise serializers.ValidationError(rule)
 
         data["intake"] = intake
         data["slot"] = slot
